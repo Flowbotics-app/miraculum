@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Caixa</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">💰 Controle de Caixa</h1>
+
+  <!-- Estado carregando -->
+  <div id="caixaLoading" class="card">
+    <div class="loading">Verificando caixa</div>
+  </div>
+
+  <!-- ── CAIXA ABERTO ──────────────────────────────────────── -->
+  <div id="caixaAberto" style="display:none">
+
+    <!-- Banner de status -->
+    <div class="caixa-status aberto">
+      <div class="caixa-status-title">✅ Caixa Aberto</div>
+      <div class="text-muted fs-sm" id="caixaInfoAberto"></div>
+    </div>
+
+    <!-- Saldo atual -->
+    <div class="saldo-grid" id="saldoGrid">
+      <div class="saldo-item">
+        <div class="saldo-valor" id="sValorInicial">—</div>
+        <div class="saldo-label">Valor Inicial</div>
+      </div>
+      <div class="saldo-item">
+        <div class="saldo-valor positivo" id="sEntradas">—</div>
+        <div class="saldo-label">Entradas</div>
+      </div>
+      <div class="saldo-item">
+        <div class="saldo-valor negativo" id="sSaidas">—</div>
+        <div class="saldo-label">Saídas</div>
+      </div>
+      <div class="saldo-item">
+        <div class="saldo-valor destaque" id="sSaldoEsperado">—</div>
+        <div class="saldo-label">Saldo Esperado</div>
+      </div>
+    </div>
+
+    <!-- Ações -->
+    <div class="flex gap-1 flex-wrap mb-2">
+      <button class="btn btn-primary" onclick="abrirModalSangria()">
+        📤 Registrar Sangria / Despesa
+      </button>
+      <button class="btn btn-danger" onclick="abrirFecharCaixa()">
+        🔒 Fechar Caixa
+      </button>
+    </div>
+
+    <!-- Movimentações do dia -->
+    <div class="card">
+      <div class="flex-between mb-2">
+        <span class="card-title mb-0">Movimentações</span>
+        <span class="text-muted fs-sm" id="qtdMovimentos"></span>
+      </div>
+      <div id="listaMovimentos">
+        <div class="loading">Carregando</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CAIXA FECHADO / SEM CAIXA ────────────────────────── -->
+  <div id="caixaFechado" style="display:none">
+
+    <div class="caixa-status fechado">
+      <div class="caixa-status-title">🔒 Nenhum Caixa Aberto</div>
+      <div class="text-muted fs-sm">Abra o caixa para iniciar as operações do dia.</div>
+    </div>
+
+    <!-- Formulário de abertura -->
+    <div class="card">
+      <div class="card-title">Abrir Caixa</div>
+
+      <div class="form-group">
+        <label for="valorInicialInput">Valor em dinheiro no caixa (R$) *</label>
+        <input type="number" class="form-control" id="valorInicialInput"
+               min="0" step="0.01" placeholder="0,00" style="max-width:260px">
+      </div>
+      <div class="form-group">
+        <label for="obsAbertura">Observação (opcional)</label>
+        <input type="text" class="form-control" id="obsAbertura"
+               placeholder="Ex: Caixa do dia 05/05" style="max-width:400px">
+      </div>
+      <button class="btn btn-gold" onclick="abrirCaixa()">✅ Abrir Caixa Agora</button>
+    </div>
+
+    <!-- Histórico de fechamentos -->
+    <div class="card">
+      <div class="card-title">Histórico de Fechamentos</div>
+      <div id="historicoCaixas"><div class="loading">Carregando</div></div>
+    </div>
+  </div>
+</main>
+
+<!-- ── MODAL SANGRIA ─────────────────────────────────────────── -->
+<div class="modal-backdrop" id="modalSangria" style="display:none" onclick="fecharSangriaFora(event)">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <h2 class="modal-title">📤 Sangria / Despesa</h2>
+      <button class="modal-close" onclick="fecharSangria()">✕</button>
+    </div>
+    <form id="sangriaForm">
+      <div class="form-group">
+        <label>Valor (R$) *</label>
+        <input type="number" class="form-control" id="sangriaValor"
+               min="0.01" step="0.01" placeholder="0,00" required>
+      </div>
+      <div class="form-group">
+        <label>Descrição *</label>
+        <input type="text" class="form-control" id="sangriaDesc"
+               placeholder="Ex: Troco retirado, pagamento de fornecedor…" required>
+      </div>
+      <div class="flex gap-1 mt-2">
+        <button type="submit" class="btn btn-danger flex-1" id="btnSangria">Registrar Saída</button>
+        <button type="button" class="btn btn-outline" onclick="fecharSangria()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL FECHAR CAIXA ────────────────────────────────────── -->
+<div class="modal-backdrop" id="modalFechar" style="display:none" onclick="fecharModalFechamentoFora(event)">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h2 class="modal-title">🔒 Fechamento do Caixa</h2>
+      <button class="modal-close" onclick="fecharModalFechamento()">✕</button>
+    </div>
+
+    <div class="card" style="margin-bottom:16px; background:var(--bg)">
+      <div class="card-title">Resumo do Período</div>
+      <div class="totais-row">
+        <span class="text-muted">Valor inicial</span>
+        <span id="fcValorInicial">—</span>
+      </div>
+      <div class="totais-row">
+        <span class="text-muted">Total entradas (dinheiro)</span>
+        <span class="text-success fw-bold" id="fcEntradas">—</span>
+      </div>
+      <div class="totais-row">
+        <span class="text-muted">Total saídas / sangrias</span>
+        <span class="text-danger fw-bold" id="fcSaidas">—</span>
+      </div>
+      <div class="totais-row total-final">
+        <span>Saldo esperado em caixa</span>
+        <span id="fcSaldoEsperado" class="text-gold">—</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Valor contado fisicamente (R$) *</label>
+      <input type="number" class="form-control" id="fcValorContado"
+             min="0" step="0.01" placeholder="0,00" oninput="calcDiferenca()">
+    </div>
+
+    <div class="form-group">
+      <label>Diferença</label>
+      <div class="form-control" id="fcDiferenca" style="background:var(--bg); cursor:default">
+        Preencha o valor contado
+      </div>
+    </div>
+
+    <div class="flex gap-1 mt-2">
+      <button class="btn btn-danger flex-1" id="btnConfirmarFechamento"
+              onclick="confirmarFechamento()">Confirmar Fechamento</button>
+      <button class="btn btn-outline" onclick="fecharModalFechamento()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL DETALHE HISTÓRICO ───────────────────────────────── -->
+<div class="modal-backdrop" id="modalDetalhe" style="display:none" onclick="fecharDetalheHistFora(event)">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-header">
+      <h2 class="modal-title">Detalhe do Fechamento</h2>
+      <button class="modal-close" onclick="fecharDetalheHist()">✕</button>
+    </div>
+    <div id="detalheHistConteudo"></div>
+    <div class="mt-2">
+      <button class="btn btn-outline btn-block" onclick="fecharDetalheHist()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  // ── Variáveis globais ───────────────────────────────────────
+  var caixaAtual     = null;   // documento do caixa aberto
+  var unsubMovimentos = null;  // listener ativo de movimentações
+  var totalEntradas  = 0;
+  var totalSaidas    = 0;
+
+  // ── Inicialização com autenticação ──────────────────────────
+  (async function() {
+    var auth = await requireAuth('caixa');
+    injectNav('caixa', auth.perfil.perfil);
+    verificarCaixa();
+    carregarHistorico();
+  })();
+
+  // ── Verifica se há caixa aberto ─────────────────────────────
+  async function verificarCaixa() {
+    document.getElementById('caixaLoading').style.display = 'block';
+    document.getElementById('caixaAberto').style.display  = 'none';
+    document.getElementById('caixaFechado').style.display = 'none';
+
+    try {
+      var snap = await db.collection('caixas')
+        .where('status', '==', 'aberto')
+        .limit(1)
+        .get();
+
+      document.getElementById('caixaLoading').style.display = 'none';
+
+      if (snap.empty) {
+        document.getElementById('caixaFechado').style.display = 'block';
+        return;
+      }
+
+      caixaAtual = { id: snap.docs[0].id, ...snap.docs[0].data() };
+      mostrarCaixaAberto();
+
+    } catch (err) {
+      document.getElementById('caixaLoading').innerHTML =
+        `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    }
+  }
+
+  function mostrarCaixaAberto() {
+    document.getElementById('caixaAberto').style.display = 'block';
+    document.getElementById('caixaFechado').style.display = 'none';
+
+    document.getElementById('caixaInfoAberto').innerHTML =
+      `Aberto em ${fmtDateTime(caixaAtual.abertoEm)} por <strong>${caixaAtual.abertoNome || '—'}</strong>` +
+      (caixaAtual.obs ? ` &nbsp;·&nbsp; ${caixaAtual.obs}` : '');
+
+    document.getElementById('sValorInicial').textContent = fmtMoney(caixaAtual.valorInicial);
+
+    // Listener de movimentações em tempo real
+    if (unsubMovimentos) unsubMovimentos();
+    unsubMovimentos = db.collection('movimentacoes_caixa')
+      .where('caixaId', '==', caixaAtual.id)
+      .orderBy('criadoEm', 'desc')
+      .onSnapshot(function(snap) {
+        totalEntradas = 0;
+        totalSaidas   = 0;
+        var movs = [];
+
+        snap.forEach(function(doc) {
+          var m = { id: doc.id, ...doc.data() };
+          movs.push(m);
+          if (m.tipo === 'entrada') totalEntradas += m.valor || 0;
+          if (m.tipo === 'saida')   totalSaidas   += m.valor || 0;
+        });
+
+        var saldoEsperado = (caixaAtual.valorInicial || 0) + totalEntradas - totalSaidas;
+        document.getElementById('sEntradas').textContent   = fmtMoney(totalEntradas);
+        document.getElementById('sSaidas').textContent     = fmtMoney(totalSaidas);
+        document.getElementById('sSaldoEsperado').textContent = fmtMoney(saldoEsperado);
+        document.getElementById('qtdMovimentos').textContent  = movs.length + ' movimentação(ões)';
+
+        renderMovimentos(movs);
+      }, function(err) {
+        document.getElementById('listaMovimentos').innerHTML =
+          `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+      });
+  }
+
+  function renderMovimentos(movs) {
+    var el = document.getElementById('listaMovimentos');
+    if (movs.length === 0) {
+      el.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">📋</div>
+          <p>Nenhuma movimentação ainda.</p>
+          <p class="text-muted fs-sm">As vendas pagas em dinheiro aparecerão aqui automaticamente.</p>
+        </div>`;
+      return;
+    }
+
+    el.innerHTML = movs.map(function(m) {
+      var isEntrada = m.tipo === 'entrada';
+      var icone     = isEntrada ? '⬆️' : '⬇️';
+      var origemLabel = m.origem === 'venda'   ? '🛒 Venda'
+                      : m.origem === 'estorno' ? '↩️ Estorno'
+                      : '✏️ Manual';
+      return `
+        <div class="mov-item">
+          <div class="mov-icon ${m.tipo}">${icone}</div>
+          <div class="mov-info">
+            <div class="mov-desc">${m.descricao || '—'}</div>
+            <div class="mov-meta">
+              ${origemLabel} &nbsp;·&nbsp; ${fmtDateTime(m.criadoEm)}
+              &nbsp;·&nbsp; ${m.registradoNome || '—'}
+            </div>
+          </div>
+          <div class="mov-valor ${m.tipo}">
+            ${isEntrada ? '+' : '−'} ${fmtMoney(m.valor)}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── Abrir caixa ─────────────────────────────────────────────
+  async function abrirCaixa() {
+    var valorInput = parseFloat(document.getElementById('valorInicialInput').value) || 0;
+    var obs        = document.getElementById('obsAbertura').value.trim();
+
+    if (valorInput < 0) { alert('Informe um valor inicial válido (≥ 0).'); return; }
+
+    // Verifica dupla abertura (concorrência)
+    var check = await db.collection('caixas').where('status', '==', 'aberto').limit(1).get();
+    if (!check.empty) {
+      alert('Já existe um caixa aberto. Atualize a página.');
+      verificarCaixa();
+      return;
+    }
+
+    try {
+      var doc = await db.collection('caixas').add({
+        status:      'aberto',
+        valorInicial: valorInput,
+        obs:          obs,
+        abertoPor:   authUsuario.uid,
+        abertoNome:  authPerfil.nome || authPerfil.email,
+        abertoEm:    firebase.firestore.FieldValue.serverTimestamp(),
+        fechadoEm:   null,
+        fechadoPor:  null,
+        fechadoNome: null,
+        valorContado: null,
+        diferenca:    null
+      });
+
+      caixaAtual = { id: doc.id, status: 'aberto', valorInicial: valorInput, obs };
+      verificarCaixa();
+    } catch (err) {
+      alert('Erro ao abrir caixa: ' + err.message);
+    }
+  }
+
+  // ── Sangria / saída manual ───────────────────────────────────
+  function abrirModalSangria() {
+    document.getElementById('sangriaValor').value = '';
+    document.getElementById('sangriaDesc').value  = '';
+    document.getElementById('modalSangria').style.display = 'flex';
+    setTimeout(function() { document.getElementById('sangriaValor').focus(); }, 100);
+  }
+
+  function fecharSangria() {
+    document.getElementById('modalSangria').style.display = 'none';
+  }
+
+  function fecharSangriaFora(e) {
+    if (e.target === document.getElementById('modalSangria')) fecharSangria();
+  }
+
+  document.getElementById('sangriaForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var btn   = document.getElementById('btnSangria');
+    var valor = parseFloat(document.getElementById('sangriaValor').value) || 0;
+    var desc  = document.getElementById('sangriaDesc').value.trim();
+
+    if (valor <= 0) { alert('Informe um valor maior que zero.'); return; }
+
+    btn.disabled    = true;
+    btn.textContent = 'Registrando…';
+
+    try {
+      await db.collection('movimentacoes_caixa').add({
+        caixaId:        caixaAtual.id,
+        tipo:           'saida',
+        descricao:      desc,
+        valor:          valor,
+        origem:         'manual',
+        vendaId:        null,
+        registradoPor:  authUsuario.uid,
+        registradoNome: authPerfil.nome || authPerfil.email,
+        criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+      });
+      fecharSangria();
+    } catch (err) {
+      alert('Erro ao registrar: ' + err.message);
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Registrar Saída';
+    }
+  });
+
+  // ── Fechar caixa ─────────────────────────────────────────────
+  function abrirFecharCaixa() {
+    var saldoEsp = (caixaAtual.valorInicial || 0) + totalEntradas - totalSaidas;
+    document.getElementById('fcValorInicial').textContent   = fmtMoney(caixaAtual.valorInicial || 0);
+    document.getElementById('fcEntradas').textContent       = fmtMoney(totalEntradas);
+    document.getElementById('fcSaidas').textContent         = fmtMoney(totalSaidas);
+    document.getElementById('fcSaldoEsperado').textContent  = fmtMoney(saldoEsp);
+    document.getElementById('fcValorContado').value         = '';
+    document.getElementById('fcDiferenca').textContent      = 'Preencha o valor contado';
+    document.getElementById('fcDiferenca').className        = 'form-control';
+    document.getElementById('fcDiferenca').style.background = 'var(--bg)';
+    document.getElementById('modalFechar').style.display   = 'flex';
+    setTimeout(function() { document.getElementById('fcValorContado').focus(); }, 100);
+  }
+
+  function calcDiferenca() {
+    var saldoEsp   = (caixaAtual.valorInicial || 0) + totalEntradas - totalSaidas;
+    var contado    = parseFloat(document.getElementById('fcValorContado').value);
+    var elDif      = document.getElementById('fcDiferenca');
+
+    if (isNaN(contado)) {
+      elDif.textContent      = 'Preencha o valor contado';
+      elDif.className        = 'form-control';
+      elDif.style.background = 'var(--bg)';
+      return;
+    }
+
+    var dif = contado - saldoEsp;
+    var cls  = Math.abs(dif) < 0.005 ? 'diferenca-zero' : dif > 0 ? 'diferenca-positiva' : 'diferenca-negativa';
+    var pref = dif === 0 ? '' : dif > 0 ? '+' : '';
+
+    elDif.innerHTML  = `<span class="${cls}">${pref}${fmtMoney(dif)}</span>` +
+      (Math.abs(dif) < 0.005 ? ' ✅ Caixa fechado corretamente!' :
+       dif > 0 ? ' — Sobra de caixa' : ' — Falta no caixa');
+    elDif.style.background = 'var(--bg)';
+  }
+
+  function fecharModalFechamento() {
+    document.getElementById('modalFechar').style.display = 'none';
+  }
+
+  function fecharModalFechamentoFora(e) {
+    if (e.target === document.getElementById('modalFechar')) fecharModalFechamento();
+  }
+
+  async function confirmarFechamento() {
+    var contado = parseFloat(document.getElementById('fcValorContado').value);
+    if (isNaN(contado) || contado < 0) {
+      alert('Informe o valor contado fisicamente.');
+      return;
+    }
+
+    var saldoEsp = (caixaAtual.valorInicial || 0) + totalEntradas - totalSaidas;
+    var diferenca = contado - saldoEsp;
+    var btn = document.getElementById('btnConfirmarFechamento');
+
+    btn.disabled    = true;
+    btn.textContent = 'Fechando…';
+
+    try {
+      await db.collection('caixas').doc(caixaAtual.id).update({
+        status:       'fechado',
+        fechadoEm:    firebase.firestore.FieldValue.serverTimestamp(),
+        fechadoPor:   authUsuario.uid,
+        fechadoNome:  authPerfil.nome || authPerfil.email,
+        valorContado: contado,
+        diferenca:    diferenca,
+        resumo: {
+          valorInicial:  caixaAtual.valorInicial || 0,
+          totalEntradas: totalEntradas,
+          totalSaidas:   totalSaidas,
+          saldoEsperado: saldoEsp
+        }
+      });
+
+      if (unsubMovimentos) { unsubMovimentos(); unsubMovimentos = null; }
+      caixaAtual = null;
+      fecharModalFechamento();
+      verificarCaixa();
+      carregarHistorico();
+
+    } catch (err) {
+      alert('Erro ao fechar caixa: ' + err.message);
+      btn.disabled    = false;
+      btn.textContent = 'Confirmar Fechamento';
+    }
+  }
+
+  // ── Histórico de fechamentos ─────────────────────────────────
+  async function carregarHistorico() {
+    var el = document.getElementById('historicoCaixas');
+    if (!el) return;
+
+    try {
+      var snap = await db.collection('caixas')
+        .where('status', '==', 'fechado')
+        .orderBy('fechadoEm', 'desc')
+        .limit(30)
+        .get();
+
+      if (snap.empty) {
+        el.innerHTML = '<p class="text-muted">Nenhum fechamento registrado ainda.</p>';
+        return;
+      }
+
+      el.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Abertura</th>
+              <th>Fechamento</th>
+              <th>V. Inicial</th>
+              <th>Entradas</th>
+              <th>Saídas</th>
+              <th>Esperado</th>
+              <th>Contado</th>
+              <th>Diferença</th>
+              <th></th>
+            </tr></thead>
+            <tbody>
+              ${snap.docs.map(function(doc) {
+                var c   = { id: doc.id, ...doc.data() };
+                var res = c.resumo || {};
+                var dif = c.diferenca || 0;
+                var difCls = Math.abs(dif) < 0.005 ? 'text-muted' : dif > 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                var difTxt = Math.abs(dif) < 0.005 ? 'Fechado' : (dif > 0 ? '+' : '') + fmtMoney(dif);
+                return `
+                  <tr>
+                    <td style="white-space:nowrap; font-size:0.8rem">${fmtDateTime(c.abertoEm)}</td>
+                    <td style="white-space:nowrap; font-size:0.8rem">${fmtDateTime(c.fechadoEm)}</td>
+                    <td>${fmtMoney(res.valorInicial)}</td>
+                    <td class="text-success">${fmtMoney(res.totalEntradas)}</td>
+                    <td class="text-danger">${fmtMoney(res.totalSaidas)}</td>
+                    <td class="fw-bold">${fmtMoney(res.saldoEsperado)}</td>
+                    <td>${fmtMoney(c.valorContado)}</td>
+                    <td class="${difCls}">${difTxt}</td>
+                    <td>
+                      <button class="btn btn-sm btn-outline" onclick="verDetalheHist('${c.id}')">📄</button>
+                    </td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } catch (err) {
+      el.innerHTML = `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    }
+  }
+
+  // ── Detalhe de fechamento ────────────────────────────────────
+  var caixasCache = {};
+
+  async function verDetalheHist(id) {
+    if (!caixasCache[id]) {
+      var doc = await db.collection('caixas').doc(id).get();
+      caixasCache[id] = { id: doc.id, ...doc.data() };
+    }
+    var c   = caixasCache[id];
+    var res = c.resumo || {};
+    var dif = c.diferenca || 0;
+
+    // Busca movimentações deste caixa
+    var movSnap = await db.collection('movimentacoes_caixa')
+      .where('caixaId', '==', id)
+      .orderBy('criadoEm', 'asc')
+      .get();
+    var movs = movSnap.docs.map(function(d) { return { id: d.id, ...d.data() }; });
+
+    var difCls = Math.abs(dif) < 0.005 ? 'diferenca-zero' : dif > 0 ? 'diferenca-positiva' : 'diferenca-negativa';
+
+    document.getElementById('detalheHistConteudo').innerHTML = `
+      <div class="form-row mb-2">
+        <div><span class="section-label">Abertura</span><p>${fmtDateTime(c.abertoEm)}<br><small class="text-muted">por ${c.abertoNome || '—'}</small></p></div>
+        <div><span class="section-label">Fechamento</span><p>${fmtDateTime(c.fechadoEm)}<br><small class="text-muted">por ${c.fechadoNome || '—'}</small></p></div>
+      </div>
+
+      <hr class="divider">
+      <div class="totais-row"><span class="text-muted">Valor inicial</span>     <span>${fmtMoney(res.valorInicial)}</span></div>
+      <div class="totais-row"><span class="text-success">Total entradas</span>  <span class="text-success fw-bold">+ ${fmtMoney(res.totalEntradas)}</span></div>
+      <div class="totais-row"><span class="text-danger">Total saídas</span>     <span class="text-danger fw-bold">− ${fmtMoney(res.totalSaidas)}</span></div>
+      <div class="totais-row total-final"><span>Saldo esperado</span>           <span class="text-gold">${fmtMoney(res.saldoEsperado)}</span></div>
+      <div class="totais-row"><span>Valor contado</span>                        <span class="fw-bold">${fmtMoney(c.valorContado)}</span></div>
+      <div class="totais-row"><span>Diferença</span>
+        <span class="${difCls}">${Math.abs(dif) < 0.005 ? 'Sem diferença ✅' : (dif > 0 ? '+' : '') + fmtMoney(dif)}</span>
+      </div>
+      <hr class="divider">
+
+      <span class="section-label mt-2">Movimentações (${movs.length})</span>
+      ${movs.length === 0
+        ? '<p class="text-muted">Nenhuma movimentação.</p>'
+        : movs.map(function(m) {
+            var isEnt = m.tipo === 'entrada';
+            return `
+              <div class="mov-item">
+                <div class="mov-icon ${m.tipo}">${isEnt ? '⬆️' : '⬇️'}</div>
+                <div class="mov-info">
+                  <div class="mov-desc">${m.descricao || '—'}</div>
+                  <div class="mov-meta">${fmtDateTime(m.criadoEm)}</div>
+                </div>
+                <div class="mov-valor ${m.tipo}">${isEnt ? '+' : '−'} ${fmtMoney(m.valor)}</div>
+              </div>`;
+          }).join('')}`;
+
+    document.getElementById('modalDetalhe').style.display = 'flex';
+  }
+
+  function fecharDetalheHist() {
+    document.getElementById('modalDetalhe').style.display = 'none';
+  }
+
+  function fecharDetalheHistFora(e) {
+    if (e.target === document.getElementById('modalDetalhe')) fecharDetalheHist();
+  }
+</script>
+</body>
+</html>

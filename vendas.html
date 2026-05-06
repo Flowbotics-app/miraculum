@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Nova Venda</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .step-header { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+    .step-num { width:26px; height:26px; background:var(--primary); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; flex-shrink:0; }
+    .step-title { font-weight:700; font-size:0.95rem; color:var(--primary); }
+  </style>
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">🛒 Nova Venda</h1>
+
+  <!-- Aviso de caixa fechado -->
+  <div id="avisoCaixa" class="alert alert-warning" style="display:none">
+    ⚠️ Nenhum caixa aberto. Nenhuma venda pode ser concluída sem um caixa aberto.
+    <a href="caixa.html" style="color:var(--warning); font-weight:700"> Abrir caixa →</a>
+  </div>
+
+  <!-- Passo 1: Cliente -->
+  <div class="card">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <span class="step-title">Identificação do Cliente</span>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="avulsoCheck" onchange="toggleAvulso()" style="width:18px;height:18px;accent-color:var(--gold)">
+        <span>Venda Avulsa — <strong>Consumidor Final</strong></span>
+      </label>
+    </div>
+    <div id="clienteSelectArea">
+      <div style="position:relative">
+        <input type="text" class="form-control" id="clienteSearch"
+               placeholder="Digite o nome ou telefone do cliente…" autocomplete="off" oninput="filtrarClientes()">
+        <div class="search-dropdown" id="clienteDropdown" style="display:none;position:absolute;width:100%;z-index:50"></div>
+      </div>
+      <div id="clienteSelecionado" style="display:none;margin-top:8px">
+        <div class="alert alert-success" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0">
+          <span id="clienteNomeExibido"></span>
+          <button class="btn btn-sm btn-outline" onclick="limparCliente()">✕</button>
+        </div>
+      </div>
+    </div>
+    <div id="avulsoInfo" style="display:none">
+      <div class="alert alert-warning" style="margin-bottom:0">Venda para <strong>Consumidor Final</strong> — sem vínculo a cadastro.</div>
+    </div>
+  </div>
+
+  <!-- Passo 2: Produtos -->
+  <div class="card">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <span class="step-title">Produtos</span>
+    </div>
+    <div style="position:relative">
+      <input type="text" class="form-control" id="produtoSearch"
+             placeholder="Buscar produto para adicionar…" autocomplete="off" oninput="filtrarProdutos()">
+      <div class="search-dropdown" id="produtoDropdown" style="display:none;position:absolute;width:100%;z-index:50"></div>
+    </div>
+    <div id="cartEmpty" class="empty-state" style="padding:24px 0">
+      <div class="empty-icon">🛒</div>
+      <p>Nenhum produto adicionado ainda.</p>
+    </div>
+    <div id="cartItems"></div>
+    <div id="cartTotals" style="display:none">
+      <hr class="divider">
+      <div class="totais-row"><span class="text-muted">Subtotal (bruto)</span><span id="tBruto" class="fw-bold">R$ 0,00</span></div>
+      <div class="totais-row"><span class="text-muted">Custo total</span><span id="tCusto" class="text-muted">R$ 0,00</span></div>
+      <div class="totais-row"><span class="text-success">Lucro estimado</span><span id="tLucro" class="text-success fw-bold">R$ 0,00</span></div>
+      <hr class="divider" style="margin:10px 0">
+      <div class="form-group" style="margin-bottom:6px">
+        <label style="font-size:0.82rem;color:var(--text-muted)">Desconto (%)</label>
+        <input type="number" class="form-control" id="descontoInput" min="0" max="100" step="0.5" placeholder="0" oninput="aplicarDesconto()" style="max-width:140px;margin-top:4px">
+      </div>
+      <div id="tDescontoRow" class="totais-row" style="display:none"><span class="text-danger">Desconto</span><span id="tDesconto" class="text-danger fw-bold">− R$ 0,00</span></div>
+      <div id="tLucroPercRow" class="totais-row" style="display:none"><span style="font-size:0.78rem;color:var(--text-muted)">Lucro perdido c/ desconto</span><span id="tLucroPerda" class="text-danger" style="font-size:0.78rem"></span></div>
+      <div class="totais-row total-final"><span>TOTAL A COBRAR</span><span id="tTotal" class="text-gold">R$ 0,00</span></div>
+    </div>
+  </div>
+
+  <!-- Passo 3: Pagamento -->
+  <div class="card">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <span class="step-title">Forma de Pagamento</span>
+    </div>
+    <div class="pay-options">
+      <button class="btn btn-outline pay-btn" data-pay="Dinheiro"          onclick="selecionarPgto(this)">💵 Dinheiro</button>
+      <button class="btn btn-outline pay-btn" data-pay="PIX"               onclick="selecionarPgto(this)">📱 PIX</button>
+      <button class="btn btn-outline pay-btn" data-pay="Cartão de Crédito" onclick="selecionarPgto(this)">💳 Crédito</button>
+      <button class="btn btn-outline pay-btn" data-pay="Cartão de Débito"  onclick="selecionarPgto(this)">💳 Débito</button>
+    </div>
+    <div id="pgtoSelecionado" style="display:none;margin-top:10px">
+      <span class="badge badge-success" id="pgtoLabel"></span>
+    </div>
+    <div id="parcelamentoSection" style="display:none;margin-top:14px">
+      <label style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px;display:block">Parcelamento</label>
+      <div class="pay-options" id="parcelamentoBtns"></div>
+      <div id="parcelamentoLabel" style="display:none;margin-top:8px">
+        <span class="badge badge-success" id="parcelamentoTexto"></span>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn btn-gold btn-block" id="btnConfirmar" onclick="confirmarVenda()" style="padding:16px;font-size:1rem">
+    ✅ Confirmar Venda
+  </button>
+</main>
+
+<!-- Modal Recibo -->
+<div class="modal-backdrop" id="reciboModal" style="display:none">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-header no-print">
+      <h2 class="modal-title">✅ Venda Registrada!</h2>
+      <button class="modal-close" onclick="novaVenda()">✕</button>
+    </div>
+    <div class="receipt" id="reciboConteudo"></div>
+    <div class="flex gap-1 mt-2 no-print">
+      <button class="btn btn-primary flex-1" onclick="imprimirRecibo()">🖨️ Imprimir / PDF</button>
+      <button class="btn btn-gold    flex-1" onclick="novaVenda()">+ Nova Venda</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var clientes        = [];
+  var produtos        = [];
+  var carrinho        = [];
+  var clienteSel      = null;
+  var pgtoSelecionado = null;
+  var isAvulso        = false;
+  var caixaAberto     = null;
+  var descontoPerc    = 0;
+  var parcelas        = 1;
+
+  (async function() {
+    var auth = await requireAuth('vendas');
+    injectNav('vendas', auth.perfil.perfil);
+    iniciarListeners();
+    verificarCaixaAberto();
+  })();
+
+  function iniciarListeners() {
+    db.collection('clientes').orderBy('nome').onSnapshot(function(s) {
+      clientes = s.docs.map(function(d){ return { id: d.id, ...d.data() }; });
+    });
+    db.collection('produtos').orderBy('nome').onSnapshot(function(s) {
+      produtos = s.docs.map(function(d){ return { id: d.id, ...d.data() }; });
+    });
+  }
+
+  async function verificarCaixaAberto() {
+    var snap = await db.collection('caixas').where('status','==','aberto').limit(1).get();
+    caixaAberto = snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+    document.getElementById('avisoCaixa').style.display = caixaAberto ? 'none' : 'block';
+  }
+
+  // ── Passo 1: Cliente ────────────────────────────────────────
+  function toggleAvulso() {
+    isAvulso = document.getElementById('avulsoCheck').checked;
+    document.getElementById('clienteSelectArea').style.display = isAvulso ? 'none' : 'block';
+    document.getElementById('avulsoInfo').style.display        = isAvulso ? 'block' : 'none';
+    if (isAvulso) limparCliente();
+  }
+
+  function filtrarClientes() {
+    var q  = document.getElementById('clienteSearch').value.toLowerCase().trim();
+    var dd = document.getElementById('clienteDropdown');
+    if (!q) { dd.style.display='none'; return; }
+    var found = clientes.filter(function(c){ return c.nome.toLowerCase().includes(q)||(c.telefone||'').includes(q); }).slice(0,8);
+    if (!found.length) { dd.style.display='none'; return; }
+    dd.style.display = 'block';
+    dd.innerHTML = found.map(function(c){ return `<div class="search-dropdown-item" onmousedown="selecionarCliente('${c.id}')"><strong>${c.nome}</strong>${c.telefone?' — '+c.telefone:''}</div>`; }).join('');
+  }
+
+  function selecionarCliente(id) {
+    clienteSel = clientes.find(function(c){ return c.id===id; });
+    document.getElementById('clienteSearch').value = '';
+    document.getElementById('clienteDropdown').style.display = 'none';
+    document.getElementById('clienteNomeExibido').innerHTML = '✓ <strong>'+clienteSel.nome+'</strong>'+(clienteSel.telefone?' — '+clienteSel.telefone:'');
+    document.getElementById('clienteSelecionado').style.display = 'block';
+  }
+
+  function limparCliente() {
+    clienteSel = null;
+    document.getElementById('clienteSelecionado').style.display = 'none';
+    document.getElementById('clienteSearch').value = '';
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#clienteSearch') && !e.target.closest('#clienteDropdown'))
+      document.getElementById('clienteDropdown').style.display = 'none';
+    if (!e.target.closest('#produtoSearch') && !e.target.closest('#produtoDropdown'))
+      document.getElementById('produtoDropdown').style.display = 'none';
+  });
+
+  // ── Passo 2: Produtos ────────────────────────────────────────
+  function filtrarProdutos() {
+    var q  = document.getElementById('produtoSearch').value.toLowerCase().trim();
+    var dd = document.getElementById('produtoDropdown');
+    if (!q) { dd.style.display='none'; return; }
+    var found = produtos.filter(function(p){ return p.nome.toLowerCase().includes(q)||(p.categoria||'').toLowerCase().includes(q); }).slice(0,8);
+    if (!found.length) { dd.style.display='none'; return; }
+    dd.style.display = 'block';
+    dd.innerHTML = found.map(function(p) {
+      var sem = (p.quantidade||0) <= 0;
+      return `<div class="search-dropdown-item ${sem?'disabled':''}" ${sem?'':` onmousedown="adicionarAoCarrinho('${p.id}')"`}>
+        <strong>${p.nome}</strong> — ${fmtMoney(p.precoVenda)}
+        ${sem ? ' <span class="text-danger">(sem estoque)</span>' : ` <span class="text-muted">${p.quantidade} un.</span>`}
+      </div>`;
+    }).join('');
+  }
+
+  function adicionarAoCarrinho(id) {
+    document.getElementById('produtoSearch').value = '';
+    document.getElementById('produtoDropdown').style.display = 'none';
+    var p = produtos.find(function(x){ return x.id===id; });
+    if (!p || (p.quantidade||0) <= 0) return;
+    var item = carrinho.find(function(x){ return x.produtoId===id; });
+    if (item) {
+      if (item.quantidade >= item.maxQtd) { alert('Máximo disponível: '+item.maxQtd); return; }
+      item.quantidade++;
+    } else {
+      carrinho.push({ produtoId:id, nome:p.nome, precoVenda:p.precoVenda, precoCusto:p.precoCusto, quantidade:1, maxQtd:p.quantidade });
+    }
+    renderCarrinho();
+  }
+
+  function alterarQtd(id, delta) {
+    var idx = carrinho.findIndex(function(x){ return x.produtoId===id; });
+    if (idx===-1) return;
+    var novaQtd = carrinho[idx].quantidade + delta;
+    if (novaQtd <= 0) { carrinho.splice(idx,1); }
+    else if (novaQtd > carrinho[idx].maxQtd) { alert('Máximo: '+carrinho[idx].maxQtd); return; }
+    else { carrinho[idx].quantidade = novaQtd; }
+    renderCarrinho();
+  }
+
+  function removerItem(id) { carrinho = carrinho.filter(function(x){ return x.produtoId!==id; }); renderCarrinho(); }
+
+  function renderCarrinho() {
+    var vazio = carrinho.length === 0;
+    document.getElementById('cartEmpty').style.display  = vazio ? 'block' : 'none';
+    document.getElementById('cartTotals').style.display = vazio ? 'none'  : 'block';
+    var totalBruto = 0, totalCusto = 0;
+    document.getElementById('cartItems').innerHTML = carrinho.map(function(item) {
+      var sub  = item.precoVenda * item.quantidade;
+      var cost = item.precoCusto * item.quantidade;
+      totalBruto += sub; totalCusto += cost;
+      return `<div class="cart-item">
+        <div class="cart-item-info">
+          <div class="cart-item-name">${item.nome}</div>
+          <div class="cart-item-price">${fmtMoney(item.precoVenda)} × ${item.quantidade} = <strong>${fmtMoney(sub)}</strong> <span class="text-muted">| lucro: ${fmtMoney(sub-cost)}</span></div>
+        </div>
+        <div class="qty-control">
+          <button class="qty-btn" onmousedown="alterarQtd('${item.produtoId}',-1)">−</button>
+          <span class="qty-num">${item.quantidade}</span>
+          <button class="qty-btn" onmousedown="alterarQtd('${item.produtoId}',1)">+</button>
+          <button class="qty-btn" onmousedown="removerItem('${item.produtoId}')" style="color:var(--danger)">🗑</button>
+        </div>
+      </div>`;
+    }).join('');
+    var lucroSemDesconto = totalBruto - totalCusto;
+    var valorDesconto    = totalBruto * (descontoPerc / 100);
+    var totalFinal       = totalBruto - valorDesconto;
+    var percLucroPerda   = lucroSemDesconto > 0 ? (valorDesconto / lucroSemDesconto * 100) : 0;
+    document.getElementById('tBruto').textContent = fmtMoney(totalBruto);
+    document.getElementById('tCusto').textContent = fmtMoney(totalCusto);
+    document.getElementById('tLucro').textContent = fmtMoney(lucroSemDesconto);
+    var temDesconto = descontoPerc > 0;
+    document.getElementById('tDescontoRow').style.display  = temDesconto ? 'flex' : 'none';
+    document.getElementById('tLucroPercRow').style.display = temDesconto ? 'flex' : 'none';
+    document.getElementById('tDesconto').textContent   = '− ' + fmtMoney(valorDesconto);
+    document.getElementById('tLucroPerda').textContent = fmtMoney(valorDesconto) + ' (' + percLucroPerda.toFixed(1) + '% do lucro)';
+    document.getElementById('tTotal').textContent = fmtMoney(totalFinal);
+  }
+
+  function aplicarDesconto() {
+    descontoPerc = parseFloat(document.getElementById('descontoInput').value) || 0;
+    if (descontoPerc < 0) descontoPerc = 0;
+    if (descontoPerc > 100) descontoPerc = 100;
+    renderCarrinho();
+    if (pgtoSelecionado === 'Cartão de Crédito') renderParcelamento();
+  }
+
+  function calcTotalFinal() {
+    var totalBruto = carrinho.reduce(function(s, i) { return s + i.precoVenda * i.quantidade; }, 0);
+    return totalBruto * (1 - descontoPerc / 100);
+  }
+
+  // ── Passo 3: Pagamento ───────────────────────────────────────
+  function selecionarPgto(btn) {
+    document.querySelectorAll('.pay-btn').forEach(function(b){ b.classList.remove('selected'); b.classList.add('btn-outline'); });
+    btn.classList.add('selected'); btn.classList.remove('btn-outline');
+    pgtoSelecionado = btn.dataset.pay;
+    document.getElementById('pgtoLabel').textContent = '✓ ' + pgtoSelecionado;
+    document.getElementById('pgtoSelecionado').style.display = 'block';
+    document.getElementById('avisoCaixa').style.display = caixaAberto ? 'none' : 'block';
+
+    var isCredito = pgtoSelecionado === 'Cartão de Crédito';
+    document.getElementById('parcelamentoSection').style.display = isCredito ? 'block' : 'none';
+    if (!isCredito) { parcelas = 1; document.getElementById('parcelamentoLabel').style.display = 'none'; }
+    else renderParcelamento();
+  }
+
+  function renderParcelamento() {
+    var total = calcTotalFinal();
+    var opts  = [1, 2, 3, 4, 5, 6, 12];
+    document.getElementById('parcelamentoBtns').innerHTML = opts.map(function(n) {
+      var label = n === 1 ? '1x (à vista)' : n + 'x ' + fmtMoney(total / n);
+      return `<button class="btn btn-sm btn-outline parc-btn${parcelas===n?' selected':''}" onclick="selecionarParcela(${n})">${label}</button>`;
+    }).join('');
+  }
+
+  function selecionarParcela(n) {
+    parcelas = n;
+    var total = calcTotalFinal();
+    var txt   = n === 1 ? 'À vista' : n + 'x de ' + fmtMoney(total / n);
+    document.getElementById('parcelamentoTexto').textContent = '✓ ' + txt;
+    document.getElementById('parcelamentoLabel').style.display = 'block';
+    renderParcelamento();
+  }
+
+  // ── Confirmar venda ──────────────────────────────────────────
+  async function confirmarVenda() {
+    if (carrinho.length === 0)    { alert('Adicione ao menos um produto.'); return; }
+    if (!isAvulso && !clienteSel) { alert('Selecione um cliente ou marque como Venda Avulsa.'); return; }
+    if (!pgtoSelecionado)         { alert('Selecione a forma de pagamento.'); return; }
+    if (!caixaAberto) {
+      alert('Nenhum caixa aberto. Abra o caixa antes de registrar qualquer venda.');
+      document.getElementById('avisoCaixa').style.display = 'block';
+      return;
+    }
+
+    var btn = document.getElementById('btnConfirmar');
+    btn.disabled = true; btn.textContent = '⏳ Registrando…';
+
+    var totalBruto = 0, totalCusto = 0;
+    var itens = carrinho.map(function(item) {
+      var sub  = item.precoVenda * item.quantidade;
+      var cost = item.precoCusto * item.quantidade;
+      totalBruto += sub; totalCusto += cost;
+      return { produtoId:item.produtoId, nome:item.nome, quantidade:item.quantidade, precoVenda:item.precoVenda, precoCusto:item.precoCusto, subtotal:sub, lucro:sub-cost };
+    });
+
+    var valorDesconto  = totalBruto * (descontoPerc / 100);
+    var totalFinal     = totalBruto - valorDesconto;
+    var formaPgtoLabel = pgtoSelecionado;
+    if (pgtoSelecionado === 'Cartão de Crédito' && parcelas > 1)
+      formaPgtoLabel = 'Cartão de Crédito ' + parcelas + 'x';
+
+    var vendaData = {
+      clienteId:      isAvulso ? 'avulso' : clienteSel.id,
+      clienteNome:    isAvulso ? 'Consumidor Final' : clienteSel.nome,
+      itens,
+      totalBruto,
+      totalCusto,
+      desconto:       descontoPerc,
+      valorDesconto,
+      totalFinal,
+      totalLucro:     totalFinal - totalCusto,
+      formaPagamento: formaPgtoLabel,
+      parcelas:       pgtoSelecionado === 'Cartão de Crédito' ? parcelas : 1,
+      status:         'concluida',
+      registradoPor:  authUsuario.uid,
+      criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    try {
+      var batch    = db.batch();
+      var vendaRef = db.collection('vendas').doc();
+      batch.set(vendaRef, vendaData);
+
+      itens.forEach(function(item) {
+        batch.update(db.collection('produtos').doc(item.produtoId), {
+          quantidade: firebase.firestore.FieldValue.increment(-item.quantidade)
+        });
+      });
+
+      // Lançamento no caixa (Dinheiro e PIX entram no saldo físico)
+      if (pgtoSelecionado === 'Dinheiro' || pgtoSelecionado === 'PIX') {
+        var movRef = db.collection('movimentacoes_caixa').doc();
+        batch.set(movRef, {
+          caixaId:        caixaAberto.id,
+          tipo:           'entrada',
+          descricao:      'Venda para ' + (isAvulso ? 'Consumidor Final' : clienteSel.nome),
+          valor:          totalFinal,
+          origem:         'venda',
+          vendaId:        vendaRef.id,
+          registradoPor:  authUsuario.uid,
+          registradoNome: authPerfil.nome || authPerfil.email,
+          criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      await batch.commit();
+      exibirRecibo(vendaRef.id, vendaData, itens, totalFinal);
+
+    } catch (err) {
+      alert('Erro ao registrar venda: ' + err.message);
+      btn.disabled = false; btn.textContent = '✅ Confirmar Venda';
+    }
+  }
+
+  function exibirRecibo(vendaId, venda, itens, total) {
+    var agora  = new Date();
+    var numRec = vendaId.substring(0,8).toUpperCase();
+    var descontoHtml = venda.desconto > 0
+      ? `<div class="receipt-line"><span>Subtotal:</span><span>${fmtMoney(venda.totalBruto)}</span></div>
+         <div class="receipt-line" style="color:#c00"><span>Desconto (${venda.desconto}%):</span><span>− ${fmtMoney(venda.valorDesconto)}</span></div>`
+      : '';
+    document.getElementById('reciboConteudo').innerHTML = `
+      <div class="receipt-header">
+        <div class="receipt-store-name">✝ MIRACULUM</div>
+        <div>Artigos Religiosos Católicos</div>
+        <hr class="receipt-divider">
+        <div><strong>RECIBO DE VENDA</strong></div>
+        <div style="color:#888;font-size:0.78rem">Nº ${numRec}</div>
+      </div>
+      <hr class="receipt-divider">
+      <div class="receipt-line"><span>Data:</span>      <span>${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span></div>
+      <div class="receipt-line"><span>Cliente:</span>   <span>${venda.clienteNome}</span></div>
+      <div class="receipt-line"><span>Pagamento:</span> <span>${venda.formaPagamento}</span></div>
+      <hr class="receipt-divider">
+      <div style="font-weight:700;font-size:0.8rem;margin-bottom:4px">ITENS</div>
+      ${itens.map(function(i){ return `
+        <div class="receipt-line"><span>${i.nome}</span><span>${fmtMoney(i.subtotal)}</span></div>
+        <div style="color:#888;font-size:0.76rem;padding-left:8px">${i.quantidade} un. × ${fmtMoney(i.precoVenda)}</div>`; }).join('')}
+      <hr class="receipt-divider">
+      ${descontoHtml}
+      <div class="receipt-line receipt-total"><span>TOTAL</span><span>${fmtMoney(total)}</span></div>
+      <hr class="receipt-divider">
+      <div class="receipt-footer">Este recibo não possui validade fiscal.<br>Obrigado pela preferência! 🙏</div>`;
+    document.getElementById('reciboModal').style.display = 'flex';
+  }
+
+  function imprimirRecibo() {
+    var conteudo = document.getElementById('reciboConteudo').innerHTML;
+    var janela = window.open('', '_blank', 'width=400,height=600');
+    janela.document.write(
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibo</title><style>' +
+      'body{margin:0;padding:20px;font-family:"Courier New",monospace;font-size:0.82rem;background:white;color:#000}' +
+      'hr{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
+      '.receipt-header{text-align:center;margin-bottom:14px}' +
+      '.receipt-store-name{font-size:1.15rem;font-weight:700;letter-spacing:2px}' +
+      '.receipt-line{display:flex;justify-content:space-between;padding:1px 0}' +
+      '.receipt-total{font-weight:700;font-size:1rem;padding:4px 0}' +
+      '.receipt-footer{text-align:center;font-size:0.75rem;color:#888;margin-top:10px}' +
+      '.receipt-divider{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
+      '</style></head><body>' + conteudo + '</body></html>'
+    );
+    janela.document.close();
+    janela.focus();
+    janela.print();
+    janela.close();
+  }
+
+  function novaVenda() {
+    carrinho = []; clienteSel = null; pgtoSelecionado = null; isAvulso = false;
+    descontoPerc = 0; parcelas = 1;
+    document.getElementById('avulsoCheck').checked = false;
+    document.getElementById('clienteSelectArea').style.display = 'block';
+    document.getElementById('avulsoInfo').style.display = 'none';
+    document.getElementById('clienteSelecionado').style.display = 'none';
+    document.getElementById('clienteSearch').value = '';
+    document.getElementById('produtoSearch').value = '';
+    document.getElementById('descontoInput').value = '';
+    document.getElementById('tDescontoRow').style.display   = 'none';
+    document.getElementById('tLucroPercRow').style.display  = 'none';
+    document.getElementById('pgtoSelecionado').style.display    = 'none';
+    document.getElementById('parcelamentoSection').style.display = 'none';
+    document.getElementById('parcelamentoLabel').style.display   = 'none';
+    document.querySelectorAll('.pay-btn').forEach(function(b){ b.classList.remove('selected'); b.classList.add('btn-outline'); });
+    renderCarrinho();
+    document.getElementById('reciboModal').style.display = 'none';
+    var btn = document.getElementById('btnConfirmar');
+    btn.disabled = false; btn.textContent = '✅ Confirmar Venda';
+    verificarCaixaAberto();
+  }
+</script>
+</body>
+</html>

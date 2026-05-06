@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Dashboard</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">📊 Dashboard</h1>
+
+  <div class="stats-grid">
+    <div class="stat-card primary">
+      <div class="stat-value" id="statVendas">—</div>
+      <div class="stat-label">Vendas Hoje</div>
+    </div>
+    <div class="stat-card gold">
+      <div class="stat-value" id="statReceita">—</div>
+      <div class="stat-label">Receita Hoje</div>
+    </div>
+    <div class="stat-card success">
+      <div class="stat-value" id="statLucro">—</div>
+      <div class="stat-label">Lucro Hoje</div>
+    </div>
+    <div class="stat-card danger">
+      <div class="stat-value" id="statCritico">—</div>
+      <div class="stat-label">Estoque Crítico</div>
+    </div>
+  </div>
+
+  <!-- Ações rápidas -->
+  <div class="card">
+    <div class="card-title">Ações Rápidas</div>
+    <div class="flex gap-1 flex-wrap">
+      <a href="vendas.html"   class="btn btn-gold">🛒 Nova Venda</a>
+      <a href="estoque.html"  class="btn btn-primary">📦 Gerenciar Estoque</a>
+      <a href="clientes.html" class="btn btn-outline">👥 Novo Cliente</a>
+      <a href="caixa.html"    class="btn btn-outline">💰 Caixa</a>
+    </div>
+  </div>
+
+  <!-- Últimas vendas do dia -->
+  <div class="card">
+    <div class="flex-between mb-2">
+      <span class="card-title mb-0">Vendas de Hoje</span>
+      <a href="historico.html" class="btn btn-outline btn-sm">Ver todas →</a>
+    </div>
+    <div id="vendasHoje"><div class="loading">Carregando</div></div>
+  </div>
+
+  <!-- Estoque crítico -->
+  <div class="card" id="cardEstoqueCritico" style="display:none">
+    <div class="flex-between mb-2">
+      <span class="card-title mb-0">⚠️ Estoque Crítico</span>
+      <a href="estoque.html" class="btn btn-outline btn-sm">Gerenciar →</a>
+    </div>
+    <div id="listaCritico"></div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  (async function() {
+    var auth = await requireAuth('index');
+    injectNav('index', auth.perfil.perfil);
+    carregarDashboard();
+  })();
+
+  function inicioDia() {
+    var d = new Date(); d.setHours(0,0,0,0);
+    return firebase.firestore.Timestamp.fromDate(d);
+  }
+  function fimDia() {
+    var d = new Date(); d.setHours(23,59,59,999);
+    return firebase.firestore.Timestamp.fromDate(d);
+  }
+
+  async function carregarDashboard() {
+    try {
+      var snapVendas = await db.collection('vendas')
+        .where('criadoEm', '>=', inicioDia())
+        .where('criadoEm', '<=', fimDia())
+        .where('status', '==', 'concluida')
+        .orderBy('criadoEm', 'desc')
+        .get();
+
+      var qtdVendas = 0, somaReceita = 0, somaLucro = 0;
+      var vendas = [];
+
+      snapVendas.forEach(function(doc) {
+        var d = doc.data();
+        qtdVendas++;
+        somaReceita += d.totalBruto || 0;
+        somaLucro   += d.totalLucro || 0;
+        vendas.push({ id: doc.id, ...d });
+      });
+
+      document.getElementById('statVendas').textContent  = qtdVendas;
+      document.getElementById('statReceita').textContent = fmtMoney(somaReceita);
+      document.getElementById('statLucro').textContent   = fmtMoney(somaLucro);
+
+      var elVendas = document.getElementById('vendasHoje');
+      if (vendas.length === 0) {
+        elVendas.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🛒</div>
+            <p>Nenhuma venda registrada hoje.</p>
+            <a href="vendas.html" class="btn btn-gold">Registrar primeira venda</a>
+          </div>`;
+      } else {
+        elVendas.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Horário</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Pagamento</th>
+              </tr></thead>
+              <tbody>
+                ${vendas.slice(0,15).map(function(v) {
+                  var hora = v.criadoEm && v.criadoEm.toDate
+                    ? v.criadoEm.toDate().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})
+                    : '—';
+                  return `<tr>
+                    <td style="white-space:nowrap">${hora}</td>
+                    <td>${v.clienteNome || 'Consumidor Final'}</td>
+                    <td class="text-muted">${(v.itens||[]).length} item(s)</td>
+                    <td class="fw-bold text-gold">${fmtMoney(v.totalBruto)}</td>
+                    <td>${v.formaPagamento || '—'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      var snapProd = await db.collection('produtos').get();
+      var criticos = [];
+      snapProd.forEach(function(doc) {
+        var d = doc.data();
+        if ((d.quantidade || 0) <= (d.estoqueMinimo || 0)) criticos.push({ id: doc.id, ...d });
+      });
+
+      document.getElementById('statCritico').textContent = criticos.length;
+
+      if (criticos.length > 0) {
+        document.getElementById('cardEstoqueCritico').style.display = 'block';
+        document.getElementById('listaCritico').innerHTML = `
+          <div class="alert alert-warning mb-2">
+            ${criticos.length} produto(s) abaixo ou no limite mínimo de estoque.
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Produto</th><th>Categoria</th><th>Em Estoque</th><th>Mínimo</th></tr></thead>
+              <tbody>
+                ${criticos.map(function(p) { return `
+                  <tr>
+                    <td class="fw-bold">${p.nome}</td>
+                    <td class="text-muted">${p.categoria || '—'}</td>
+                    <td class="text-danger fw-bold">${p.quantidade || 0}</td>
+                    <td>${p.estoqueMinimo || 0}</td>
+                  </tr>`; }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+    } catch (err) {
+      document.getElementById('vendasHoje').innerHTML =
+        `<div class="alert alert-danger">Erro ao carregar: ${err.message}</div>`;
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Clientes</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">👥 Clientes</h1>
+
+  <div class="search-bar">
+    <input type="text" class="form-control" id="searchInput"
+           placeholder="Buscar por nome, telefone ou e-mail…" autocomplete="off">
+    <button class="btn btn-gold" onclick="abrirModal()">+ Novo Cliente</button>
+  </div>
+
+  <div class="card">
+    <div id="clientesList"><div class="loading">Carregando</div></div>
+  </div>
+</main>
+
+<!-- Modal Cliente -->
+<div class="modal-backdrop" id="modalBackdrop" style="display:none" onclick="fecharModalFora(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalTitulo">Novo Cliente</h2>
+      <button class="modal-close" onclick="fecharModal()">✕</button>
+    </div>
+    <form id="clienteForm" autocomplete="off">
+      <input type="hidden" id="clienteId">
+      <div class="form-group">
+        <label>Nome Completo *</label>
+        <input type="text" class="form-control" id="nome" required placeholder="Ex: Maria das Graças Silva">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Telefone / WhatsApp</label>
+          <input type="tel" class="form-control" id="telefone" placeholder="(00) 00000-0000">
+        </div>
+        <div class="form-group">
+          <label>E-mail</label>
+          <input type="email" class="form-control" id="email" placeholder="email@exemplo.com">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Observações</label>
+        <textarea class="form-control" id="observacoes" rows="3" placeholder="Preferências, datas especiais, notas…"></textarea>
+      </div>
+      <div class="flex gap-1 mt-2">
+        <button type="submit" class="btn btn-gold flex-1" id="btnSalvar">Salvar Cliente</button>
+        <button type="button" class="btn btn-outline" onclick="fecharModal()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Detalhes -->
+<div class="modal-backdrop" id="detalhesBackdrop" style="display:none" onclick="fecharDetalhesFora(event)">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header">
+      <h2 class="modal-title" id="detalhesNome"></h2>
+      <button class="modal-close" onclick="fecharDetalhes()">✕</button>
+    </div>
+    <div id="detalhesConteudo"></div>
+    <div class="flex gap-1 mt-2">
+      <button class="btn btn-outline flex-1" onclick="fecharDetalhes()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var clientes = [];
+
+  (async function() {
+    var auth = await requireAuth('clientes');
+    injectNav('clientes', auth.perfil.perfil);
+    iniciarListener();
+  })();
+
+  function iniciarListener() {
+    db.collection('clientes').orderBy('nome').onSnapshot(function(snap) {
+      clientes = snap.docs.map(function(d) { return { id: d.id, ...d.data() }; });
+      renderizar();
+    }, function(err) {
+      document.getElementById('clientesList').innerHTML =
+        `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    });
+  }
+
+  function renderizar() {
+    var busca = document.getElementById('searchInput').value.toLowerCase();
+    var lista = busca
+      ? clientes.filter(function(c) {
+          return c.nome.toLowerCase().includes(busca) ||
+                 (c.telefone||'').includes(busca) ||
+                 (c.email||'').toLowerCase().includes(busca);
+        })
+      : clientes;
+
+    var el = document.getElementById('clientesList');
+    if (lista.length === 0 && clientes.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">👥</div><p>Nenhum cliente cadastrado ainda.</p><button class="btn btn-gold" onclick="abrirModal()">Cadastrar primeiro cliente</button></div>`;
+      return;
+    }
+    if (lista.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><p>Nenhum cliente encontrado.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="text-muted fs-sm mb-2">${lista.length} cliente(s)</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nome</th><th>Telefone</th><th>E-mail</th><th>Obs.</th><th>Ações</th></tr></thead>
+          <tbody>
+            ${lista.map(function(c) { return `
+              <tr>
+                <td class="fw-bold">${c.nome}</td>
+                <td>${c.telefone ? `<a href="tel:${c.telefone}" style="color:var(--primary)">${c.telefone}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td>${c.email    ? `<a href="mailto:${c.email}" style="color:var(--primary)">${c.email}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td class="text-muted">${c.observacoes ? c.observacoes.substring(0,40)+(c.observacoes.length>40?'…':'') : '—'}</td>
+                <td>
+                  <div class="flex gap-1">
+                    <button class="btn btn-sm btn-outline" onclick="verDetalhes('${c.id}')" title="Detalhes">👁️</button>
+                    <button class="btn btn-sm btn-outline" onclick="editarCliente('${c.id}')" title="Editar">✏️</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirCliente('${c.id}',\`${c.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                  </div>
+                </td>
+              </tr>`; }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  document.getElementById('searchInput').addEventListener('input', renderizar);
+
+  function abrirModal(c) {
+    c = c || null;
+    document.getElementById('modalTitulo').textContent    = c ? 'Editar Cliente' : 'Novo Cliente';
+    document.getElementById('clienteId').value             = c ? c.id : '';
+    document.getElementById('nome').value                  = c ? c.nome : '';
+    document.getElementById('telefone').value              = c ? (c.telefone||'') : '';
+    document.getElementById('email').value                 = c ? (c.email||'') : '';
+    document.getElementById('observacoes').value           = c ? (c.observacoes||'') : '';
+    document.getElementById('modalBackdrop').style.display = 'flex';
+    setTimeout(function() { document.getElementById('nome').focus(); }, 100);
+  }
+
+  function fecharModal() { document.getElementById('modalBackdrop').style.display = 'none'; }
+  function fecharModalFora(e) { if (e.target === document.getElementById('modalBackdrop')) fecharModal(); }
+  function editarCliente(id) { var c = clientes.find(function(x){ return x.id===id; }); if (c) abrirModal(c); }
+
+  async function excluirCliente(id, nome) {
+    if (!confirm('Excluir "' + nome + '"?\nO histórico de vendas não será removido.')) return;
+    try { await db.collection('clientes').doc(id).delete(); }
+    catch (err) { alert('Erro: ' + err.message); }
+  }
+
+  document.getElementById('clienteForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var btn  = document.getElementById('btnSalvar');
+    var id   = document.getElementById('clienteId').value;
+    var dados = {
+      nome:         document.getElementById('nome').value.trim(),
+      telefone:     document.getElementById('telefone').value.trim(),
+      email:        document.getElementById('email').value.trim().toLowerCase(),
+      observacoes:  document.getElementById('observacoes').value.trim(),
+      atualizadoEm: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    try {
+      if (id) { await db.collection('clientes').doc(id).update(dados); }
+      else { dados.criadoEm = firebase.firestore.FieldValue.serverTimestamp(); await db.collection('clientes').add(dados); }
+      fecharModal();
+    } catch (err) { alert('Erro: ' + err.message); }
+    finally { btn.disabled = false; btn.textContent = 'Salvar Cliente'; }
+  });
+
+  async function verDetalhes(id) {
+    var c = clientes.find(function(x){ return x.id===id; });
+    if (!c) return;
+    document.getElementById('detalhesNome').textContent = c.nome;
+    var snap = await db.collection('vendas').where('clienteId','==',id).where('status','==','concluida').get();
+    var totalCompras = 0, qtdCompras = 0;
+    snap.forEach(function(d){ totalCompras += d.data().totalBruto||0; qtdCompras++; });
+    document.getElementById('detalhesConteudo').innerHTML = `
+      <div class="form-group">
+        <span class="section-label">Contato</span>
+        <p><strong>Telefone:</strong> ${c.telefone||'—'}</p>
+        <p><strong>E-mail:</strong> ${c.email||'—'}</p>
+      </div>
+      ${c.observacoes ? `<div class="form-group"><span class="section-label">Observações</span><p>${c.observacoes}</p></div>` : ''}
+      <div class="form-group">
+        <span class="section-label">Histórico</span>
+        <div class="stats-grid" style="grid-template-columns:1fr 1fr">
+          <div class="stat-card primary"><div class="stat-value">${qtdCompras}</div><div class="stat-label">Compras</div></div>
+          <div class="stat-card gold"><div class="stat-value" style="font-size:1.1rem">${fmtMoney(totalCompras)}</div><div class="stat-label">Total Gasto</div></div>
+        </div>
+      </div>`;
+    document.getElementById('detalhesBackdrop').style.display = 'flex';
+  }
+
+  function fecharDetalhes() { document.getElementById('detalhesBackdrop').style.display = 'none'; }
+  function fecharDetalhesFora(e) { if (e.target === document.getElementById('detalhesBackdrop')) fecharDetalhes(); }
+</script>
+</body>
+</html>

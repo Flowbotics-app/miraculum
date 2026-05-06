@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Estoque</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">📦 Produtos &amp; Estoque</h1>
+
+  <div class="search-bar">
+    <input type="text" class="form-control" id="searchInput"
+           placeholder="Buscar por nome ou categoria…" autocomplete="off">
+    <button class="btn btn-gold" onclick="abrirModal()">+ Novo Produto</button>
+  </div>
+
+  <div class="flex gap-1 flex-wrap mb-2">
+    <button class="btn btn-sm btn-outline filtro-btn active" data-filtro="todos"   onclick="setFiltro(this)">Todos</button>
+    <button class="btn btn-sm btn-outline filtro-btn"        data-filtro="critico" onclick="setFiltro(this)">⚠️ Críticos</button>
+    <button class="btn btn-sm btn-outline filtro-btn"        data-filtro="normal"  onclick="setFiltro(this)">✅ Normais</button>
+  </div>
+
+  <div class="card">
+    <div id="produtosList"><div class="loading">Carregando</div></div>
+  </div>
+</main>
+
+<!-- Modal Produto -->
+<div class="modal-backdrop" id="modalBackdrop" style="display:none" onclick="fecharModalFora(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalTitulo">Novo Produto</h2>
+      <button class="modal-close" onclick="fecharModal()">✕</button>
+    </div>
+    <form id="produtoForm" autocomplete="off">
+      <input type="hidden" id="produtoId">
+      <div class="form-group">
+        <label>Nome do Produto *</label>
+        <input type="text" class="form-control" id="nome" required placeholder="Ex: Terço Nossa Senhora de Fátima">
+      </div>
+      <div class="form-group">
+        <label>Categoria</label>
+        <select class="form-control" id="categoria">
+          <option value="">— Selecione —</option>
+          <option>Terços e Rosários</option>
+          <option>Imagens e Estatuetas</option>
+          <option>Livros e Devocionais</option>
+          <option>Velas e Incensos</option>
+          <option>Medalhas e Escapulários</option>
+          <option>Crucifixos e Cruzes</option>
+          <option>Água Benta e Óleos</option>
+          <option>Artigos para Altar</option>
+          <option>Papelaria Religiosa</option>
+          <option>Outros</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Preço de Custo (R$) *</label>
+          <input type="number" class="form-control" id="precoCusto" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
+        </div>
+        <div class="form-group">
+          <label>Preço de Venda (R$) *</label>
+          <input type="number" class="form-control" id="precoVenda" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Margem de Lucro (calculada)</label>
+        <div class="form-control" id="margemDisplay" style="background:var(--bg); cursor:default">Preencha os preços acima</div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Quantidade em Estoque *</label>
+          <input type="number" class="form-control" id="quantidade" min="0" required placeholder="0">
+        </div>
+        <div class="form-group">
+          <label>Estoque Mínimo *</label>
+          <input type="number" class="form-control" id="estoqueMinimo" min="0" required placeholder="5">
+        </div>
+      </div>
+      <div class="flex gap-1 mt-2">
+        <button type="submit" class="btn btn-gold flex-1" id="btnSalvar">Salvar Produto</button>
+        <button type="button" class="btn btn-outline" onclick="fecharModal()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Ajuste de Estoque -->
+<div class="modal-backdrop" id="ajusteBackdrop" style="display:none" onclick="fecharAjusteFora(event)">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <h2 class="modal-title">Ajustar Estoque</h2>
+      <button class="modal-close" onclick="fecharAjuste()">✕</button>
+    </div>
+    <p class="text-muted mb-2" id="ajusteProdutoNome"></p>
+    <div class="form-group">
+      <label>Nova quantidade em estoque *</label>
+      <input type="number" class="form-control" id="ajusteQtd" min="0" placeholder="0">
+    </div>
+    <div class="flex gap-1">
+      <button class="btn btn-gold flex-1" onclick="salvarAjuste()">Confirmar</button>
+      <button class="btn btn-outline" onclick="fecharAjuste()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var produtos    = [];
+  var filtroAtivo = 'todos';
+  var ajusteId    = null;
+
+  (async function() {
+    var auth = await requireAuth('estoque');
+    injectNav('estoque', auth.perfil.perfil);
+    iniciarListener();
+  })();
+
+  function iniciarListener() {
+    db.collection('produtos').orderBy('nome').onSnapshot(function(snap) {
+      produtos = snap.docs.map(function(d) { return { id: d.id, ...d.data() }; });
+      renderizar();
+    }, function(err) {
+      document.getElementById('produtosList').innerHTML =
+        `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    });
+  }
+
+  function setFiltro(btn) {
+    document.querySelectorAll('.filtro-btn').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    filtroAtivo = btn.dataset.filtro;
+    renderizar();
+  }
+
+  function renderizar() {
+    var busca = document.getElementById('searchInput').value.toLowerCase();
+    var lista = produtos.filter(function(p) {
+      if (busca && !p.nome.toLowerCase().includes(busca) && !(p.categoria||'').toLowerCase().includes(busca)) return false;
+      var critico = (p.quantidade||0) <= (p.estoqueMinimo||0);
+      if (filtroAtivo === 'critico') return critico;
+      if (filtroAtivo === 'normal')  return !critico;
+      return true;
+    });
+
+    var el = document.getElementById('produtosList');
+    if (lista.length === 0 && produtos.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">📦</div><p>Nenhum produto cadastrado.</p><button class="btn btn-gold" onclick="abrirModal()">Cadastrar primeiro produto</button></div>`;
+      return;
+    }
+    if (lista.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><p>Nenhum produto encontrado.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="flex-between mb-2">
+        <span class="text-muted fs-sm">${lista.length} produto(s)</span>
+        <span class="text-muted fs-sm">${produtos.filter(function(p){return (p.quantidade||0)<=(p.estoqueMinimo||0);}).length} crítico(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Margem</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>
+            ${lista.map(function(p) {
+              var margem  = p.precoCusto > 0 ? ((p.precoVenda - p.precoCusto) / p.precoCusto * 100).toFixed(1) : 0;
+              var critico = (p.quantidade||0) <= (p.estoqueMinimo||0);
+              var pct     = p.estoqueMinimo > 0 ? Math.min(100, ((p.quantidade||0) / p.estoqueMinimo) * 50) : 100;
+              return `<tr>
+                <td><span class="fw-bold">${p.nome}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
+                <td class="text-muted">${p.categoria||'—'}</td>
+                <td>${fmtMoney(p.precoCusto)}</td>
+                <td class="fw-bold">${fmtMoney(p.precoVenda)}</td>
+                <td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>
+                <td>
+                  <span class="${critico?'text-danger fw-bold':''}">${p.quantidade||0}</span>
+                  <span class="text-muted"> / ${p.estoqueMinimo||0}</span>
+                  <div class="progress-bar" style="width:80px">
+                    <div class="progress-fill" style="width:${pct}%;background:${critico?'var(--danger)':'var(--success)'}"></div>
+                  </div>
+                </td>
+                <td><span class="badge ${critico?'badge-danger':'badge-success'}">${critico?'Crítico':'Normal'}</span></td>
+                <td>
+                  <div class="flex gap-1">
+                    <button class="btn btn-sm btn-outline" onclick="editarProduto('${p.id}')" title="Editar">✏️</button>
+                    <button class="btn btn-sm btn-outline" onclick="abrirAjuste('${p.id}')" title="Ajustar estoque">📋</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirProduto('${p.id}',\`${p.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                  </div>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  document.getElementById('searchInput').addEventListener('input', renderizar);
+
+  function calcMargem() {
+    var custo = parseFloat(document.getElementById('precoCusto').value) || 0;
+    var venda = parseFloat(document.getElementById('precoVenda').value) || 0;
+    var el    = document.getElementById('margemDisplay');
+    if (custo > 0 && venda > 0) {
+      var m = ((venda - custo) / custo * 100).toFixed(2);
+      var cor = Number(m) >= 0 ? 'var(--success)' : 'var(--danger)';
+      el.innerHTML = `<span style="color:${cor};font-weight:700">${m}%</span> <span class="text-muted">— Lucro por unidade: ${fmtMoney(venda-custo)}</span>`;
+    } else {
+      el.textContent = 'Preencha os preços acima';
+    }
+  }
+
+  function abrirModal(p) {
+    p = p || null;
+    document.getElementById('modalTitulo').textContent   = p ? 'Editar Produto' : 'Novo Produto';
+    document.getElementById('produtoId').value            = p ? p.id : '';
+    document.getElementById('nome').value                 = p ? p.nome : '';
+    document.getElementById('categoria').value            = p ? (p.categoria||'') : '';
+    document.getElementById('precoCusto').value           = p && p.precoCusto != null ? p.precoCusto : '';
+    document.getElementById('precoVenda').value           = p && p.precoVenda != null ? p.precoVenda : '';
+    document.getElementById('quantidade').value           = p && p.quantidade != null ? p.quantidade : '';
+    document.getElementById('estoqueMinimo').value        = p && p.estoqueMinimo != null ? p.estoqueMinimo : 5;
+    calcMargem();
+    document.getElementById('modalBackdrop').style.display = 'flex';
+    setTimeout(function() { document.getElementById('nome').focus(); }, 100);
+  }
+
+  function fecharModal() { document.getElementById('modalBackdrop').style.display = 'none'; }
+  function fecharModalFora(e) { if (e.target === document.getElementById('modalBackdrop')) fecharModal(); }
+  function editarProduto(id) { var p = produtos.find(function(x) { return x.id === id; }); if (p) abrirModal(p); }
+
+  async function excluirProduto(id, nome) {
+    if (!confirm('Excluir "' + nome + '"? Esta ação não pode ser desfeita.')) return;
+    try { await db.collection('produtos').doc(id).delete(); }
+    catch (err) { alert('Erro: ' + err.message); }
+  }
+
+  document.getElementById('produtoForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var btn   = document.getElementById('btnSalvar');
+    var id    = document.getElementById('produtoId').value;
+    var custo = parseFloat(document.getElementById('precoCusto').value) || 0;
+    var venda = parseFloat(document.getElementById('precoVenda').value) || 0;
+    var dados = {
+      nome:          document.getElementById('nome').value.trim(),
+      categoria:     document.getElementById('categoria').value,
+      precoCusto:    custo,
+      precoVenda:    venda,
+      margemLucro:   custo > 0 ? ((venda - custo) / custo * 100) : 0,
+      quantidade:    parseInt(document.getElementById('quantidade').value) || 0,
+      estoqueMinimo: parseInt(document.getElementById('estoqueMinimo').value) || 0,
+      atualizadoEm:  firebase.firestore.FieldValue.serverTimestamp()
+    };
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    try {
+      if (id) { await db.collection('produtos').doc(id).update(dados); }
+      else { dados.criadoEm = firebase.firestore.FieldValue.serverTimestamp(); await db.collection('produtos').add(dados); }
+      fecharModal();
+    } catch (err) { alert('Erro: ' + err.message); }
+    finally { btn.disabled = false; btn.textContent = 'Salvar Produto'; }
+  });
+
+  function abrirAjuste(id) {
+    ajusteId = id;
+    var p = produtos.find(function(x) { return x.id === id; });
+    document.getElementById('ajusteProdutoNome').textContent = p ? 'Produto: ' + p.nome : '';
+    document.getElementById('ajusteQtd').value = p ? (p.quantidade || 0) : 0;
+    document.getElementById('ajusteBackdrop').style.display = 'flex';
+    setTimeout(function() { document.getElementById('ajusteQtd').focus(); }, 100);
+  }
+
+  function fecharAjuste() { document.getElementById('ajusteBackdrop').style.display = 'none'; ajusteId = null; }
+  function fecharAjusteFora(e) { if (e.target === document.getElementById('ajusteBackdrop')) fecharAjuste(); }
+
+  async function salvarAjuste() {
+    if (!ajusteId) return;
+    var novaQtd = parseInt(document.getElementById('ajusteQtd').value);
+    if (isNaN(novaQtd) || novaQtd < 0) { alert('Quantidade inválida.'); return; }
+    try {
+      await db.collection('produtos').doc(ajusteId).update({ quantidade: novaQtd, atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() });
+      fecharAjuste();
+    } catch (err) { alert('Erro: ' + err.message); }
+  }
+</script>
+</body>
+</html>

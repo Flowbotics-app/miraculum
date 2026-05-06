@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Relatórios</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .chart-bar-wrap { display:flex; flex-direction:column; gap:6px; }
+    .chart-bar-row  { display:flex; align-items:center; gap:8px; font-size:0.82rem; }
+    .chart-bar-label { min-width:110px; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .chart-bar-track { flex:1; height:18px; background:var(--border); border-radius:4px; overflow:hidden; }
+    .chart-bar-fill  { height:100%; background:var(--gold); border-radius:4px; transition:width 0.5s ease; }
+    .chart-bar-val   { min-width:80px; text-align:right; font-weight:600; }
+  </style>
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">📈 Relatórios Financeiros</h1>
+
+  <!-- Seletor de período -->
+  <div class="card">
+    <div class="card-title">Período de Análise</div>
+    <div class="period-options">
+      <button class="btn btn-outline period-btn" data-p="hoje"    onclick="setPeriodo(this)">Hoje</button>
+      <button class="btn btn-outline period-btn" data-p="semana"  onclick="setPeriodo(this)">Esta Semana</button>
+      <button class="btn btn-outline period-btn active" data-p="mes" onclick="setPeriodo(this)">Este Mês</button>
+      <button class="btn btn-outline period-btn" data-p="mes_ant" onclick="setPeriodo(this)">Mês Anterior</button>
+      <button class="btn btn-outline period-btn" data-p="custom"  onclick="setPeriodo(this)">Personalizado</button>
+    </div>
+    <div id="customRange" style="display:none;margin-top:12px">
+      <div class="form-row">
+        <div class="form-group"><label>De</label><input type="date" class="form-control" id="customInicio"></div>
+        <div class="form-group"><label>Até</label><input type="date" class="form-control" id="customFim"></div>
+      </div>
+      <button class="btn btn-gold" onclick="gerarRelatorio()">Gerar Relatório</button>
+    </div>
+    <div id="periodoLabel" class="text-muted fs-sm mt-1"></div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="stats-grid">
+    <div class="stat-card primary"><div class="stat-value" id="kpiVendas">—</div><div class="stat-label">Vendas Concluídas</div></div>
+    <div class="stat-card gold"><div class="stat-value" id="kpiReceita">—</div><div class="stat-label">Receita Bruta</div></div>
+    <div class="stat-card success"><div class="stat-value" id="kpiLucro">—</div><div class="stat-label">Lucro Bruto</div></div>
+    <div class="stat-card"><div class="stat-value" id="kpiTicket">—</div><div class="stat-label">Ticket Médio</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Margem Geral do Período</div>
+    <div id="margemGeral" class="text-muted">—</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Receita por Forma de Pagamento</div>
+    <div id="graficoPagamentos"><div class="text-muted">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Produtos Mais Vendidos (por quantidade)</div>
+    <div id="graficoProdutos"><div class="text-muted">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Receita por Dia</div>
+    <div id="graficoVendasDia"><div class="text-muted">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Detalhe Diário</div>
+    <div id="tabelaDiaria"><div class="text-muted">—</div></div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var periodoAtual = 'mes';
+
+  (async function() {
+    var auth = await requireAuth('relatorios');
+    injectNav('relatorios', auth.perfil.perfil);
+    gerarRelatorio();
+  })();
+
+  function getDatas(p) {
+    var now = new Date(), start = new Date(), end = new Date();
+    end.setHours(23,59,59,999);
+    if (p === 'hoje')    { start.setHours(0,0,0,0); }
+    else if (p === 'semana')  { start = new Date(now); start.setDate(start.getDate()-start.getDay()); start.setHours(0,0,0,0); }
+    else if (p === 'mes')     { start = new Date(now.getFullYear(), now.getMonth(), 1, 0,0,0); }
+    else if (p === 'mes_ant') { start = new Date(now.getFullYear(), now.getMonth()-1, 1, 0,0,0); end = new Date(now.getFullYear(), now.getMonth(), 0, 23,59,59); }
+    else if (p === 'custom')  {
+      var i = document.getElementById('customInicio').value;
+      var f = document.getElementById('customFim').value;
+      if (!i || !f) return null;
+      start = new Date(i + 'T00:00:00'); end = new Date(f + 'T23:59:59');
+    }
+    return { start, end };
+  }
+
+  function setPeriodo(btn) {
+    document.querySelectorAll('.period-btn').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    periodoAtual = btn.dataset.p;
+    document.getElementById('customRange').style.display = periodoAtual === 'custom' ? 'block' : 'none';
+    if (periodoAtual !== 'custom') gerarRelatorio();
+  }
+
+  function barras(dados, maxVal, formatarVal) {
+    if (!dados.length) return '<p class="text-muted">Sem dados no período.</p>';
+    return '<div class="chart-bar-wrap">' + dados.map(function(d) { return `
+      <div class="chart-bar-row">
+        <span class="chart-bar-label" title="${d[0]}">${d[0]}</span>
+        <div class="chart-bar-track"><div class="chart-bar-fill" style="width:${maxVal>0?(d[1]/maxVal*100).toFixed(1):0}%"></div></div>
+        <span class="chart-bar-val">${formatarVal(d[1])}</span>
+      </div>`; }).join('') + '</div>';
+  }
+
+  async function gerarRelatorio() {
+    var datas = getDatas(periodoAtual);
+    if (!datas) return;
+
+    document.getElementById('periodoLabel').textContent =
+      'De ' + datas.start.toLocaleDateString('pt-BR') + ' até ' + datas.end.toLocaleDateString('pt-BR');
+
+    ['kpiVendas','kpiReceita','kpiLucro','kpiTicket'].forEach(function(id){ document.getElementById(id).innerHTML='<span style="opacity:.4">…</span>'; });
+
+    try {
+      var snap = await db.collection('vendas')
+        .where('criadoEm', '>=', firebase.firestore.Timestamp.fromDate(datas.start))
+        .where('criadoEm', '<=', firebase.firestore.Timestamp.fromDate(datas.end))
+        .where('status', '==', 'concluida')
+        .orderBy('criadoEm', 'desc')
+        .get();
+
+      var vendas = snap.docs.map(function(d){ return { id:d.id, ...d.data() }; });
+      var totalReceita = 0, totalCusto = 0, totalLucro = 0;
+      var mapPgto = {}, mapProd = {}, mapDia = {};
+
+      vendas.forEach(function(v) {
+        totalReceita += v.totalBruto || 0;
+        totalCusto   += v.totalCusto || 0;
+        totalLucro   += v.totalLucro || 0;
+        var pgto = v.formaPagamento || 'Outro';
+        mapPgto[pgto] = (mapPgto[pgto]||0) + (v.totalBruto||0);
+        if (v.criadoEm && v.criadoEm.toDate) {
+          var dk = v.criadoEm.toDate().toLocaleDateString('pt-BR');
+          if (!mapDia[dk]) mapDia[dk] = { receita:0, qtd:0 };
+          mapDia[dk].receita += v.totalBruto||0; mapDia[dk].qtd++;
+        }
+        (v.itens||[]).forEach(function(i) {
+          if (!mapProd[i.nome]) mapProd[i.nome] = { qtd:0, receita:0, lucro:0 };
+          mapProd[i.nome].qtd += i.quantidade; mapProd[i.nome].receita += i.subtotal; mapProd[i.nome].lucro += i.lucro;
+        });
+      });
+
+      var ticket = vendas.length > 0 ? totalReceita/vendas.length : 0;
+      var margem = totalCusto > 0 ? ((totalLucro/totalCusto)*100).toFixed(1) : 0;
+
+      document.getElementById('kpiVendas').textContent  = vendas.length;
+      document.getElementById('kpiReceita').textContent = fmtMoney(totalReceita);
+      document.getElementById('kpiLucro').textContent   = fmtMoney(totalLucro);
+      document.getElementById('kpiTicket').textContent  = fmtMoney(ticket);
+
+      var corMargem = Number(margem)>=30 ? 'var(--success)' : Number(margem)>=15 ? 'var(--gold)' : 'var(--danger)';
+      document.getElementById('margemGeral').innerHTML = vendas.length === 0
+        ? '<p class="text-muted">Sem dados no período.</p>'
+        : `<div style="display:flex;align-items:baseline;gap:12px"><span style="font-size:2rem;font-weight:700;color:${corMargem}">${margem}%</span><span class="text-muted">sobre o custo total (${fmtMoney(totalCusto)} custo / ${fmtMoney(totalLucro)} lucro)</span></div>`;
+
+      var pgtoEnt = Object.entries(mapPgto).sort(function(a,b){ return b[1]-a[1]; });
+      var maxPgto = pgtoEnt.length ? pgtoEnt[0][1] : 1;
+      document.getElementById('graficoPagamentos').innerHTML = vendas.length === 0
+        ? '<p class="text-muted">Sem dados.</p>'
+        : barras(pgtoEnt, maxPgto, fmtMoney) + `<div class="table-wrap mt-2"><table><thead><tr><th>Forma</th><th>Total</th><th>%</th></tr></thead><tbody>${pgtoEnt.map(function(e){ return `<tr><td>${e[0]}</td><td class="fw-bold">${fmtMoney(e[1])}</td><td class="text-muted">${totalReceita>0?(e[1]/totalReceita*100).toFixed(1):0}%</td></tr>`; }).join('')}</tbody></table></div>`;
+
+      var topProd = Object.entries(mapProd).sort(function(a,b){ return b[1].qtd-a[1].qtd; }).slice(0,12);
+      var maxQtd  = topProd.length ? topProd[0][1].qtd : 1;
+      document.getElementById('graficoProdutos').innerHTML = topProd.length === 0
+        ? '<p class="text-muted">Sem dados.</p>'
+        : barras(topProd.map(function(e){ return [e[0], e[1].qtd]; }), maxQtd, function(v){ return v+' un.'; }) +
+          `<div class="table-wrap mt-2"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Receita</th><th>Lucro</th></tr></thead><tbody>${topProd.map(function(e){ return `<tr><td>${e[0]}</td><td class="fw-bold">${e[1].qtd}</td><td>${fmtMoney(e[1].receita)}</td><td class="text-success">${fmtMoney(e[1].lucro)}</td></tr>`; }).join('')}</tbody></table></div>`;
+
+      function parseBR(s) { var p = s.split('/'); return new Date(p[2], p[1]-1, p[0]); }
+      var diasEnt = Object.entries(mapDia).sort(function(a,b){ return parseBR(b[0]) - parseBR(a[0]); });
+      var maxDia  = Math.max.apply(null, diasEnt.map(function(e){ return e[1].receita; }).concat([1]));
+      document.getElementById('graficoVendasDia').innerHTML = diasEnt.length === 0
+        ? '<p class="text-muted">Sem dados.</p>'
+        : barras(diasEnt.map(function(e){ return [e[0], e[1].receita]; }), maxDia, fmtMoney);
+
+      document.getElementById('tabelaDiaria').innerHTML = diasEnt.length === 0
+        ? '<p class="text-muted">Sem dados.</p>'
+        : `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Qtd. Vendas</th><th>Receita</th><th>Média/venda</th></tr></thead><tbody>
+            ${diasEnt.map(function(e){ return `<tr><td>${e[0]}</td><td class="text-center">${e[1].qtd}</td><td class="fw-bold text-gold">${fmtMoney(e[1].receita)}</td><td class="text-muted">${fmtMoney(e[1].qtd>0?e[1].receita/e[1].qtd:0)}</td></tr>`; }).join('')}
+            <tr style="background:var(--bg)"><td class="fw-bold">TOTAL</td><td class="fw-bold text-center">${vendas.length}</td><td class="fw-bold text-gold">${fmtMoney(totalReceita)}</td><td class="text-muted">${fmtMoney(ticket)}</td></tr>
+          </tbody></table></div>`;
+
+    } catch (err) {
+      var msg = `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+      ['graficoPagamentos','graficoProdutos','graficoVendasDia','tabelaDiaria'].forEach(function(id){ document.getElementById(id).innerHTML=msg; });
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Histórico</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">📋 Histórico de Vendas</h1>
+
+  <!-- Filtros -->
+  <div class="card">
+    <div class="card-title">Filtros</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Data início</label>
+        <input type="date" class="form-control" id="filtroInicio">
+      </div>
+      <div class="form-group">
+        <label>Data fim</label>
+        <input type="date" class="form-control" id="filtroFim">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Status</label>
+        <select class="form-control" id="filtroStatus">
+          <option value="">Todos</option>
+          <option value="concluida">Concluída</option>
+          <option value="cancelada">Cancelada</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Pagamento</label>
+        <select class="form-control" id="filtroPagamento">
+          <option value="">Todos</option>
+          <option value="Dinheiro">Dinheiro</option>
+          <option value="PIX">PIX</option>
+          <option value="Cartão de Crédito">Cartão de Crédito</option>
+          <option value="Cartão de Débito">Cartão de Débito</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Busca</label>
+        <input type="text" class="form-control" id="filtroBusca" placeholder="Cliente ou produto…">
+      </div>
+    </div>
+    <div class="flex gap-1">
+      <button class="btn btn-gold" onclick="carregarVendas()">🔍 Filtrar</button>
+      <button class="btn btn-outline" onclick="limparFiltros()">✕ Limpar</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="vendasLista"><div class="loading">Carregando</div></div>
+  </div>
+</main>
+
+<!-- Modal Recibo -->
+<div class="modal-backdrop" id="reciboModal" style="display:none" onclick="fecharRecibo(event)">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-header no-print">
+      <h2 class="modal-title">🧾 Recibo</h2>
+      <button class="modal-close" onclick="fecharRecibo()">✕</button>
+    </div>
+    <div class="receipt" id="reciboConteudo"></div>
+    <div class="flex gap-1 mt-2 no-print">
+      <button class="btn btn-primary flex-1" onclick="imprimirRecibo()">🖨️ Imprimir / PDF</button>
+      <button class="btn btn-outline" onclick="fecharRecibo()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Detalhes -->
+<div class="modal-backdrop" id="detalhesModal" style="display:none" onclick="fecharDetalhes(event)">
+  <div class="modal" style="max-width:540px">
+    <div class="modal-header">
+      <h2 class="modal-title">Detalhes da Venda</h2>
+      <button class="modal-close" onclick="fecharDetalhes()">✕</button>
+    </div>
+    <div id="detalhesConteudo"></div>
+    <div class="flex gap-1 mt-2">
+      <button class="btn btn-outline flex-1" onclick="fecharDetalhes()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var vendasCache = {};
+
+  (async function() {
+    var auth = await requireAuth('historico');
+    injectNav('historico', auth.perfil.perfil);
+
+    // Filtro padrão: últimos 30 dias
+    var hoje   = new Date();
+    var inicio = new Date(hoje); inicio.setDate(inicio.getDate() - 30);
+    document.getElementById('filtroFim').value    = hoje.toISOString().split('T')[0];
+    document.getElementById('filtroInicio').value = inicio.toISOString().split('T')[0];
+
+    // Suporte a ?cliente=<id>
+    var clienteParam = new URLSearchParams(window.location.search).get('cliente');
+    if (clienteParam) document.getElementById('filtroBusca').value = clienteParam;
+
+    carregarVendas();
+  })();
+
+  async function carregarVendas() {
+    var el = document.getElementById('vendasLista');
+    el.innerHTML = '<div class="loading">Carregando</div>';
+
+    var inicio    = document.getElementById('filtroInicio').value;
+    var fim       = document.getElementById('filtroFim').value;
+    var status    = document.getElementById('filtroStatus').value;
+    var pagamento = document.getElementById('filtroPagamento').value;
+    var buscaTxt  = document.getElementById('filtroBusca').value.trim().toLowerCase();
+
+    try {
+      var query = db.collection('vendas').orderBy('criadoEm', 'desc');
+      if (inicio) query = query.where('criadoEm', '>=', firebase.firestore.Timestamp.fromDate(new Date(inicio + 'T00:00:00')));
+      if (fim)    query = query.where('criadoEm', '<=', firebase.firestore.Timestamp.fromDate(new Date(fim   + 'T23:59:59')));
+      if (status) query = query.where('status', '==', status);
+
+      var snap   = await query.limit(200).get();
+      var vendas = snap.docs.map(function(d) {
+        var v = { id: d.id, ...d.data() };
+        vendasCache[d.id] = v;
+        return v;
+      });
+
+      if (pagamento) {
+        vendas = vendas.filter(function(v) {
+          return (v.formaPagamento||'').startsWith(pagamento);
+        });
+      }
+
+      if (buscaTxt) {
+        vendas = vendas.filter(function(v) {
+          return (v.clienteNome||'').toLowerCase().includes(buscaTxt) ||
+                 (v.clienteId||'').toLowerCase().includes(buscaTxt) ||
+                 (v.itens||[]).some(function(i){ return i.nome.toLowerCase().includes(buscaTxt); });
+        });
+      }
+
+      if (vendas.length === 0) {
+        el.innerHTML = `<div class="empty-state"><div class="empty-icon">📋</div><p>Nenhuma venda encontrada.</p></div>`;
+        return;
+      }
+
+      var somaTotal = 0;
+      vendas.filter(function(v){ return v.status==='concluida'; }).forEach(function(v){
+        somaTotal += (v.totalFinal != null ? v.totalFinal : v.totalBruto) || 0;
+      });
+
+      el.innerHTML = `
+        <div class="flex-between mb-2">
+          <span class="text-muted fs-sm">${vendas.length} registro(s)</span>
+          <span class="fw-bold text-gold">${fmtMoney(somaTotal)} total concluído</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Data/Hora</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Pagamento</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody>
+              ${vendas.map(function(v) {
+                var totalExib = v.totalFinal != null ? v.totalFinal : v.totalBruto;
+                return `
+                <tr>
+                  <td style="white-space:nowrap;font-size:0.82rem">${fmtDateTime(v.criadoEm)}</td>
+                  <td>${v.clienteNome||'Consumidor Final'}</td>
+                  <td class="text-muted text-center">${(v.itens||[]).length}</td>
+                  <td class="fw-bold ${v.status==='cancelada'?'text-muted':'text-gold'}">${fmtMoney(totalExib)}</td>
+                  <td class="text-muted">${v.formaPagamento||'—'}</td>
+                  <td><span class="badge ${v.status==='concluida'?'badge-success':'badge-danger'}">${v.status==='concluida'?'Concluída':'Cancelada'}</span></td>
+                  <td>
+                    <div class="flex gap-1">
+                      <button class="btn btn-sm btn-outline" onclick="verDetalhes('${v.id}')" title="Detalhes">📄</button>
+                      <button class="btn btn-sm btn-outline" onclick="verRecibo('${v.id}')" title="Recibo">🧾</button>
+                      ${v.status==='concluida' ? `<button class="btn btn-sm btn-danger" onclick="cancelarVenda('${v.id}')" title="Cancelar">✕</button>` : ''}
+                    </div>
+                  </td>
+                </tr>`; }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+
+    } catch (err) {
+      el.innerHTML = `<div class="alert alert-danger">Erro: ${err.message}<br><small>Verifique os índices compostos do Firestore.</small></div>`;
+    }
+  }
+
+  function limparFiltros() {
+    document.getElementById('filtroInicio').value    = '';
+    document.getElementById('filtroFim').value       = '';
+    document.getElementById('filtroStatus').value    = '';
+    document.getElementById('filtroPagamento').value = '';
+    document.getElementById('filtroBusca').value     = '';
+    carregarVendas();
+  }
+
+  // ── Cancelar venda ───────────────────────────────────────────
+  async function cancelarVenda(id) {
+    if (!confirm('Cancelar esta venda?\n\n• Status → Cancelada\n• Estoque será estornado\n• Se foi pago em Dinheiro ou PIX, uma saída será lançada no caixa aberto\n\nConfirmar?')) return;
+
+    try {
+      var doc   = await db.collection('vendas').doc(id).get();
+      var venda = doc.data();
+      var batch = db.batch();
+
+      batch.update(db.collection('vendas').doc(id), { status: 'cancelada' });
+
+      (venda.itens||[]).forEach(function(item) {
+        batch.update(db.collection('produtos').doc(item.produtoId), {
+          quantidade: firebase.firestore.FieldValue.increment(item.quantidade)
+        });
+      });
+
+      var pgtoBase = (venda.formaPagamento||'').split(' ')[0];
+      if (pgtoBase === 'Dinheiro' || pgtoBase === 'PIX') {
+        var caixaSnap = await db.collection('caixas').where('status','==','aberto').limit(1).get();
+        if (!caixaSnap.empty) {
+          var movRef = db.collection('movimentacoes_caixa').doc();
+          var valorEstorno = venda.totalFinal != null ? venda.totalFinal : venda.totalBruto;
+          batch.set(movRef, {
+            caixaId:        caixaSnap.docs[0].id,
+            tipo:           'saida',
+            descricao:      'Estorno de venda — ' + (venda.clienteNome||'Consumidor Final'),
+            valor:          valorEstorno || 0,
+            origem:         'estorno',
+            vendaId:        id,
+            registradoPor:  authUsuario.uid,
+            registradoNome: authPerfil.nome || authPerfil.email,
+            criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+          });
+        }
+      }
+
+      await batch.commit();
+      alert('Venda cancelada. Estoque e caixa atualizados.');
+      carregarVendas();
+    } catch (err) {
+      alert('Erro ao cancelar: ' + err.message);
+    }
+  }
+
+  // ── Modal detalhes ───────────────────────────────────────────
+  async function verDetalhes(id) {
+    var v = vendasCache[id];
+    if (!v) { var doc = await db.collection('vendas').doc(id).get(); v = { id:doc.id, ...doc.data() }; vendasCache[id]=v; }
+    var itens = v.itens || [];
+    document.getElementById('detalhesConteudo').innerHTML = `
+      <div class="flex-between mb-2">
+        <span class="text-muted fs-sm">Nº ${id.substring(0,8).toUpperCase()}</span>
+        <span class="badge ${v.status==='concluida'?'badge-success':'badge-danger'}">${v.status==='concluida'?'Concluída':'Cancelada'}</span>
+      </div>
+      <div class="form-row mb-2">
+        <div><span class="section-label">Data</span><p>${fmtDateTime(v.criadoEm)}</p></div>
+        <div><span class="section-label">Pagamento</span><p>${v.formaPagamento||'—'}</p></div>
+      </div>
+      <div class="form-group"><span class="section-label">Cliente</span><p class="fw-bold">${v.clienteNome||'Consumidor Final'}</p></div>
+      <span class="section-label">Itens</span>
+      <div class="table-wrap mb-2">
+        <table>
+          <thead><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Subtotal</th><th>Lucro</th></tr></thead>
+          <tbody>
+            ${itens.map(function(i){ return `<tr><td>${i.nome}</td><td class="text-center">${i.quantidade}</td><td>${fmtMoney(i.precoVenda)}</td><td class="fw-bold">${fmtMoney(i.subtotal)}</td><td class="text-success">${fmtMoney(i.lucro)}</td></tr>`; }).join('')}
+          </tbody>
+        </table>
+      </div>
+      <hr class="divider">
+      <div class="totais-row"><span class="text-muted">Subtotal bruto</span><span class="fw-bold">${fmtMoney(v.totalBruto)}</span></div>
+      ${v.desconto > 0 ? `<div class="totais-row"><span class="text-danger">Desconto (${v.desconto}%)</span><span class="text-danger fw-bold">− ${fmtMoney(v.valorDesconto)}</span></div>` : ''}
+      ${v.desconto > 0 ? `<div class="totais-row"><span class="text-muted">Total cobrado</span><span class="fw-bold">${fmtMoney(v.totalFinal)}</span></div>` : ''}
+      <div class="totais-row"><span class="text-muted">Custo total</span><span>${fmtMoney(v.totalCusto)}</span></div>
+      <div class="totais-row"><span class="text-success">Lucro líquido</span><span class="text-success fw-bold">${fmtMoney(v.totalLucro)}</span></div>`;
+    document.getElementById('detalhesModal').style.display = 'flex';
+  }
+
+  function fecharDetalhes(e) {
+    if (e && e.target !== document.getElementById('detalhesModal')) return;
+    document.getElementById('detalhesModal').style.display = 'none';
+  }
+
+  // ── Modal recibo ─────────────────────────────────────────────
+  async function verRecibo(id) {
+    var v = vendasCache[id];
+    if (!v) { var doc = await db.collection('vendas').doc(id).get(); v = { id:doc.id, ...doc.data() }; vendasCache[id]=v; }
+    var itens = v.itens || [];
+    var totalExibido = v.totalFinal != null ? v.totalFinal : v.totalBruto;
+    var descontoHtml = v.desconto > 0
+      ? `<div class="receipt-line"><span>Subtotal:</span><span>${fmtMoney(v.totalBruto)}</span></div>
+         <div class="receipt-line" style="color:#c00"><span>Desconto (${v.desconto}%):</span><span>− ${fmtMoney(v.valorDesconto)}</span></div>`
+      : '';
+    document.getElementById('reciboConteudo').innerHTML = `
+      <div class="receipt-header">
+        <div class="receipt-store-name">✝ MIRACULUM</div>
+        <div>Artigos Religiosos Católicos</div>
+        <hr class="receipt-divider">
+        <div><strong>RECIBO DE VENDA</strong></div>
+        <div style="color:#888;font-size:0.78rem">Nº ${id.substring(0,8).toUpperCase()}</div>
+      </div>
+      <hr class="receipt-divider">
+      <div class="receipt-line"><span>Data:</span>      <span>${fmtDateTime(v.criadoEm)}</span></div>
+      <div class="receipt-line"><span>Cliente:</span>   <span>${v.clienteNome||'Consumidor Final'}</span></div>
+      <div class="receipt-line"><span>Pagamento:</span> <span>${v.formaPagamento||'—'}</span></div>
+      <div class="receipt-line"><span>Status:</span>    <span>${v.status==='concluida'?'Concluída':'CANCELADA'}</span></div>
+      <hr class="receipt-divider">
+      <div style="font-weight:700;font-size:0.8rem;margin-bottom:4px">ITENS</div>
+      ${itens.map(function(i){ return `<div class="receipt-line"><span>${i.nome}</span><span>${fmtMoney(i.subtotal)}</span></div><div style="color:#888;font-size:0.76rem;padding-left:8px">${i.quantidade} un. × ${fmtMoney(i.precoVenda)}</div>`; }).join('')}
+      <hr class="receipt-divider">
+      ${descontoHtml}
+      <div class="receipt-line receipt-total"><span>TOTAL</span><span>${fmtMoney(totalExibido)}</span></div>
+      <hr class="receipt-divider">
+      <div class="receipt-footer">Este recibo não possui validade fiscal.<br>Obrigado pela preferência! 🙏</div>`;
+    document.getElementById('reciboModal').style.display = 'flex';
+  }
+
+  function imprimirRecibo() {
+    var conteudo = document.getElementById('reciboConteudo').innerHTML;
+    var janela = window.open('', '_blank', 'width=400,height=600');
+    janela.document.write(
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibo</title><style>' +
+      'body{margin:0;padding:20px;font-family:"Courier New",monospace;font-size:0.82rem;background:white;color:#000}' +
+      'hr{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
+      '.receipt-header{text-align:center;margin-bottom:14px}' +
+      '.receipt-store-name{font-size:1.15rem;font-weight:700;letter-spacing:2px}' +
+      '.receipt-line{display:flex;justify-content:space-between;padding:1px 0}' +
+      '.receipt-total{font-weight:700;font-size:1rem;padding:4px 0}' +
+      '.receipt-footer{text-align:center;font-size:0.75rem;color:#888;margin-top:10px}' +
+      '.receipt-divider{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
+      '</style></head><body>' + conteudo + '</body></html>'
+    );
+    janela.document.close();
+    janela.focus();
+    janela.print();
+    janela.close();
+  }
+
+  function fecharRecibo(e) {
+    if (e && e.target !== document.getElementById('reciboModal')) return;
+    document.getElementById('reciboModal').style.display = 'none';
+  }
+</script>
+</body>
+</html>
