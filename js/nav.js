@@ -9,7 +9,8 @@ var NAV_LINKS = [
   { page: 'clientes',   icon: '👥', label: 'Clientes',    perfis: ['admin'] },
   { page: 'historico',  icon: '📋', label: 'Histórico',   perfis: ['admin'] },
   { page: 'relatorios', icon: '📈', label: 'Relatórios',  perfis: ['admin'] },
-  { page: 'caixa',      icon: '💰', label: 'Caixa',       perfis: ['admin'] }
+  { page: 'caixa',      icon: '💰', label: 'Caixa',       perfis: ['admin'] },
+  { page: 'perfil',     icon: '⚙',  label: 'Meu Perfil',  perfis: ['admin', 'vendedor'] }
 ];
 
 /**
