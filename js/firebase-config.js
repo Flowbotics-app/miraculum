@@ -5,12 +5,13 @@
 // ============================================================
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAEKVTiciIdbEKiM_rmbNBHxoXRg1DKkJI",
-  authDomain: "miraculumteste-8c675.firebaseapp.com",
-  projectId: "miraculumteste-8c675",
-  storageBucket: "miraculumteste-8c675.firebasestorage.app",
-  messagingSenderId: "311453953785",
-  appId: "1:311453953785:web:57a76ca8e8dbb7b586bc28"
+  apiKey: "AIzaSyC0wv8gTguL-U-vG7Om9tSvd_xt8pFW0Lo",
+  authDomain: "miraculum-6c80b.firebaseapp.com",
+  projectId: "miraculum-6c80b",
+  storageBucket: "miraculum-6c80b.firebasestorage.app",
+  messagingSenderId: "510497797195",
+  appId: "1:510497797195:web:3afef1eea8ff2972c7c9ce",
+  measurementId: "G-4S21XETB0Y"
 };
 
 firebase.initializeApp(firebaseConfig);
