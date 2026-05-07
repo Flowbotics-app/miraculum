@@ -299,7 +299,10 @@
         'auth/user-disabled':       'Conta desativada. Contate o administrador.',
         'auth/invalid-credential':  'E-mail ou senha incorretos.'
       };
-      mostrarErro(msgs[err.code] || 'Erro ao entrar: ' + err.message);
+      var msgFirestore = (err.code === 'permission-denied' || (err.message && err.message.includes('permissions')))
+        ? 'Permissão negada pelo banco de dados. As regras do Firestore precisam ser publicadas. Contate o administrador.'
+        : null;
+      mostrarErro(msgFirestore || msgs[err.code] || 'Erro ao entrar: ' + err.message);
     } finally {
       btn.disabled  = false;
       btn.innerHTML = 'Entrar';
