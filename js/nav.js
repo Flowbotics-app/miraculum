@@ -38,8 +38,7 @@ function injectNav(currentPage, perfil) {
     <nav class="nav" role="navigation" aria-label="Menu principal">
       <div class="nav-header">
         <a href="${homeUrl}" class="nav-brand">
-          ✝ Miraculum
-          <small>Artigos Religiosos</small>
+          <img src="img/logo_miraculum.png" alt="Miraculum" class="nav-logo-img">
         </a>
         <button class="nav-toggle" id="navToggle" onclick="toggleNav()"
                 aria-label="Abrir menu" aria-expanded="false">&#9776;</button>
