@@ -47,16 +47,6 @@
         <label>Categoria</label>
         <select class="form-control" id="categoria">
           <option value="">— Selecione —</option>
-          <option>Terços e Rosários</option>
-          <option>Imagens e Estatuetas</option>
-          <option>Livros e Devocionais</option>
-          <option>Velas e Incensos</option>
-          <option>Medalhas e Escapulários</option>
-          <option>Crucifixos e Cruzes</option>
-          <option>Água Benta e Óleos</option>
-          <option>Artigos para Altar</option>
-          <option>Papelaria Religiosa</option>
-          <option>Outros</option>
         </select>
       </div>
       <div class="form-row">
@@ -124,8 +114,23 @@
   (async function() {
     var auth = await requireAuth('estoque');
     injectNav('estoque', auth.perfil.perfil);
+    carregarCategorias();
     iniciarListener();
   })();
+
+  async function carregarCategorias() {
+    try {
+      var snap = await db.collection('categorias').orderBy('nome').get();
+      var sel  = document.getElementById('categoria');
+      snap.forEach(function(d) {
+        var opt = document.createElement('option');
+        opt.value = opt.textContent = d.data().nome;
+        sel.appendChild(opt);
+      });
+    } catch (err) {
+      console.warn('Erro ao carregar categorias:', err.message);
+    }
+  }
 
   function iniciarListener() {
     db.collection('produtos').orderBy('nome').onSnapshot(function(snap) {

@@ -7,7 +7,7 @@
 // ============================================================
 
 const PAGINAS_POR_PERFIL = {
-  admin:    ['index', 'vendas', 'estoque', 'clientes', 'historico', 'relatorios', 'caixa', 'perfil'],
+  admin:    ['index', 'vendas', 'estoque', 'clientes', 'historico', 'relatorios', 'caixa', 'categorias', 'perfil'],
   vendedor: ['vendas', 'estoque', 'perfil']
 };
 
