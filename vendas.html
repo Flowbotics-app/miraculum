@@ -434,12 +434,13 @@
       // Lançamento no caixa (Dinheiro e PIX entram no saldo físico)
       if (pgtoSelecionado === 'Dinheiro' || pgtoSelecionado === 'PIX') {
         var nomeCliente = isAvulso ? 'Consumidor Final' : clienteSel.nome;
+        var valorEntrada = pgtoSelecionado === 'Dinheiro' ? venda.valorRecebido : venda.totalFinal;
         var movRef = db.collection('movimentacoes_caixa').doc();
         batch.set(movRef, {
           caixaId:        caixaAberto.id,
           tipo:           'entrada',
           descricao:      'Venda para ' + nomeCliente,
-          valor:          totalFinal,
+          valor:          valorEntrada,
           origem:         'venda',
           vendaId:        vendaRef.id,
           registradoPor:  authUsuario.uid,
