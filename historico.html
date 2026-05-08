@@ -222,11 +222,15 @@
 
       batch.update(db.collection('vendas').doc(id), { status: 'cancelada' });
 
-      (venda.itens||[]).forEach(function(item) {
-        batch.update(db.collection('produtos').doc(item.produtoId), {
-          quantidade: firebase.firestore.FieldValue.increment(item.quantidade)
-        });
-      });
+      for (var item of (venda.itens||[])) {
+        var prodRef  = db.collection('produtos').doc(item.produtoId);
+        var prodSnap = await prodRef.get();
+        if (prodSnap.exists) {
+          batch.update(prodRef, {
+            quantidade: firebase.firestore.FieldValue.increment(item.quantidade)
+          });
+        }
+      }
 
       var pgtoBase = (venda.formaPagamento||'').split(' ')[0];
       if (pgtoBase === 'Dinheiro' || pgtoBase === 'PIX') {
