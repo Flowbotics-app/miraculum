@@ -77,8 +77,8 @@
       <div class="totais-row"><span class="text-success">Lucro estimado</span><span id="tLucro" class="text-success fw-bold">R$ 0,00</span></div>
       <hr class="divider" style="margin:10px 0">
       <div class="form-group" style="margin-bottom:6px">
-        <label style="font-size:0.82rem;color:var(--text-muted)">Desconto (%)</label>
-        <input type="number" class="form-control" id="descontoInput" min="0" max="100" step="0.5" placeholder="0" oninput="aplicarDesconto()" style="max-width:140px;margin-top:4px">
+        <label style="font-size:0.82rem;color:var(--text-muted)">Desconto (R$)</label>
+        <input type="number" class="form-control" id="descontoInput" min="0" step="0.01" placeholder="0,00" oninput="aplicarDesconto()" style="max-width:140px;margin-top:4px">
       </div>
       <div id="tDescontoRow" class="totais-row" style="display:none"><span class="text-danger">Desconto</span><span id="tDesconto" class="text-danger fw-bold">− R$ 0,00</span></div>
       <div id="tLucroPercRow" class="totais-row" style="display:none"><span style="font-size:0.78rem;color:var(--text-muted)">Lucro perdido c/ desconto</span><span id="tLucroPerda" class="text-danger" style="font-size:0.78rem"></span></div>
@@ -101,12 +101,18 @@
     <div id="pgtoSelecionado" style="display:none;margin-top:10px">
       <span class="badge badge-success" id="pgtoLabel"></span>
     </div>
-    <div id="parcelamentoSection" style="display:none;margin-top:14px">
-      <label style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px;display:block">Parcelamento</label>
-      <div class="pay-options" id="parcelamentoBtns"></div>
-      <div id="parcelamentoLabel" style="display:none;margin-top:8px">
-        <span class="badge badge-success" id="parcelamentoTexto"></span>
+    <div id="trocoSection" style="display:none;margin-top:14px">
+      <div class="form-group" style="margin-bottom:4px">
+        <label style="font-size:0.85rem;color:var(--text-muted);display:block;margin-bottom:6px">Valor recebido (R$)</label>
+        <input type="number" class="form-control" id="valorRecebidoInput" min="0" step="0.01" placeholder="0,00" oninput="calcularTroco()" style="max-width:160px">
       </div>
+      <div id="trocoDisplay" style="display:none;margin-top:8px">
+        <span class="badge badge-success" id="trocoLabel"></span>
+      </div>
+    </div>
+    <div id="parcelamentoSection" style="display:none;margin-top:14px">
+      <label style="font-size:0.85rem;color:var(--text-muted);display:block;margin-bottom:6px">Parcelamento</label>
+      <select class="form-control" id="parcelasSelect" onchange="selecionarParcela(parseInt(this.value))" style="max-width:260px"></select>
     </div>
   </div>
 
@@ -144,8 +150,9 @@
   var pgtoSelecionado = null;
   var isAvulso        = false;
   var caixaAberto     = null;
-  var descontoPerc    = 0;
+  var descontoValor   = 0;
   var parcelas        = 1;
+  var troco           = 0;
 
   (async function() {
     var auth = await requireAuth('vendas');
@@ -275,31 +282,49 @@
       </div>`;
     }).join('');
     var lucroSemDesconto = totalBruto - totalCusto;
-    var valorDesconto    = totalBruto * (descontoPerc / 100);
-    var totalFinal       = totalBruto - valorDesconto;
-    var percLucroPerda   = lucroSemDesconto > 0 ? (valorDesconto / lucroSemDesconto * 100) : 0;
+    var totalFinal       = Math.max(0, totalBruto - descontoValor);
+    var percLucroPerda   = lucroSemDesconto > 0 ? (descontoValor / lucroSemDesconto * 100) : 0;
     document.getElementById('tBruto').textContent = fmtMoney(totalBruto);
     document.getElementById('tCusto').textContent = fmtMoney(totalCusto);
     document.getElementById('tLucro').textContent = fmtMoney(lucroSemDesconto);
-    var temDesconto = descontoPerc > 0;
+    var temDesconto = descontoValor > 0;
     document.getElementById('tDescontoRow').style.display  = temDesconto ? 'flex' : 'none';
     document.getElementById('tLucroPercRow').style.display = temDesconto ? 'flex' : 'none';
-    document.getElementById('tDesconto').textContent   = '− ' + fmtMoney(valorDesconto);
-    document.getElementById('tLucroPerda').textContent = fmtMoney(valorDesconto) + ' (' + percLucroPerda.toFixed(1) + '% do lucro)';
+    document.getElementById('tDesconto').textContent   = '− ' + fmtMoney(descontoValor);
+    document.getElementById('tLucroPerda').textContent = fmtMoney(descontoValor) + ' (' + percLucroPerda.toFixed(1) + '% do lucro)';
     document.getElementById('tTotal').textContent = fmtMoney(totalFinal);
+    calcularTroco();
   }
 
   function aplicarDesconto() {
-    descontoPerc = parseFloat(document.getElementById('descontoInput').value) || 0;
-    if (descontoPerc < 0) descontoPerc = 0;
-    if (descontoPerc > 100) descontoPerc = 100;
+    var totalBruto = carrinho.reduce(function(s, i) { return s + i.precoVenda * i.quantidade; }, 0);
+    descontoValor = parseFloat(document.getElementById('descontoInput').value) || 0;
+    if (descontoValor < 0) descontoValor = 0;
+    if (descontoValor > totalBruto) { descontoValor = totalBruto; document.getElementById('descontoInput').value = totalBruto.toFixed(2); }
     renderCarrinho();
     if (pgtoSelecionado === 'Cartão de Crédito') renderParcelamento();
   }
 
   function calcTotalFinal() {
     var totalBruto = carrinho.reduce(function(s, i) { return s + i.precoVenda * i.quantidade; }, 0);
-    return totalBruto * (1 - descontoPerc / 100);
+    return Math.max(0, totalBruto - descontoValor);
+  }
+
+  function calcularTroco() {
+    if (pgtoSelecionado !== 'Dinheiro') return;
+    var totalFinal   = calcTotalFinal();
+    var recebido     = parseFloat(document.getElementById('valorRecebidoInput').value) || 0;
+    troco            = recebido >= totalFinal ? recebido - totalFinal : 0;
+    var trocoDisplay = document.getElementById('trocoDisplay');
+    if (recebido > 0 && recebido >= totalFinal) {
+      document.getElementById('trocoLabel').textContent = 'Troco: ' + fmtMoney(troco);
+      trocoDisplay.style.display = 'block';
+    } else if (recebido > 0 && recebido < totalFinal) {
+      document.getElementById('trocoLabel').textContent = 'Valor insuficiente — faltam ' + fmtMoney(totalFinal - recebido);
+      trocoDisplay.style.display = 'block';
+    } else {
+      trocoDisplay.style.display = 'none';
+    }
   }
 
   // ── Passo 3: Pagamento ───────────────────────────────────────
@@ -312,27 +337,30 @@
     document.getElementById('avisoCaixa').style.display = caixaAberto ? 'none' : 'block';
 
     var isCredito = pgtoSelecionado === 'Cartão de Crédito';
-    document.getElementById('parcelamentoSection').style.display = isCredito ? 'block' : 'none';
-    if (!isCredito) { parcelas = 1; document.getElementById('parcelamentoLabel').style.display = 'none'; }
-    else renderParcelamento();
+    var isDinheiro = pgtoSelecionado === 'Dinheiro';
+    document.getElementById('parcelamentoSection').style.display = isCredito  ? 'block' : 'none';
+    document.getElementById('trocoSection').style.display        = isDinheiro ? 'block' : 'none';
+    if (!isCredito) parcelas = 1;
+    if (!isDinheiro) { troco = 0; document.getElementById('trocoDisplay').style.display = 'none'; }
+    if (isCredito) renderParcelamento();
   }
 
   function renderParcelamento() {
     var total = calcTotalFinal();
-    var opts  = [1, 2, 3, 4, 5, 6, 12];
-    document.getElementById('parcelamentoBtns').innerHTML = opts.map(function(n) {
-      var label = n === 1 ? '1x (à vista)' : n + 'x ' + fmtMoney(total / n);
-      return `<button class="btn btn-sm btn-outline parc-btn${parcelas===n?' selected':''}" onclick="selecionarParcela(${n})">${label}</button>`;
-    }).join('');
+    var sel   = document.getElementById('parcelasSelect');
+    var atual = parcelas;
+    sel.innerHTML = '';
+    for (var n = 1; n <= 12; n++) {
+      var opt  = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n === 1 ? '1x de ' + fmtMoney(total) + ' (à vista)' : n + 'x de ' + fmtMoney(total / n);
+      if (n === atual) opt.selected = true;
+      sel.appendChild(opt);
+    }
   }
 
   function selecionarParcela(n) {
     parcelas = n;
-    var total = calcTotalFinal();
-    var txt   = n === 1 ? 'À vista' : n + 'x de ' + fmtMoney(total / n);
-    document.getElementById('parcelamentoTexto').textContent = '✓ ' + txt;
-    document.getElementById('parcelamentoLabel').style.display = 'block';
-    renderParcelamento();
   }
 
   // ── Confirmar venda ──────────────────────────────────────────
@@ -349,6 +377,10 @@
     var btn = document.getElementById('btnConfirmar');
     btn.disabled = true; btn.textContent = '⏳ Registrando…';
 
+    var recebido = pgtoSelecionado === 'Dinheiro'
+      ? (parseFloat(document.getElementById('valorRecebidoInput').value) || 0)
+      : 0;
+
     var totalBruto = 0, totalCusto = 0;
     var itens = carrinho.map(function(item) {
       var sub  = item.precoVenda * item.quantidade;
@@ -357,11 +389,17 @@
       return { produtoId:item.produtoId, nome:item.nome, quantidade:item.quantidade, precoVenda:item.precoVenda, precoCusto:item.precoCusto, subtotal:sub, lucro:sub-cost };
     });
 
-    var valorDesconto  = totalBruto * (descontoPerc / 100);
-    var totalFinal     = totalBruto - valorDesconto;
+    var totalFinal     = Math.max(0, totalBruto - descontoValor);
+    var trocoFinal     = pgtoSelecionado === 'Dinheiro' ? Math.max(0, recebido - totalFinal) : 0;
     var formaPgtoLabel = pgtoSelecionado;
     if (pgtoSelecionado === 'Cartão de Crédito' && parcelas > 1)
       formaPgtoLabel = 'Cartão de Crédito ' + parcelas + 'x';
+
+    if (pgtoSelecionado === 'Dinheiro' && recebido > 0 && recebido < totalFinal) {
+      alert('Valor recebido (R$ ' + recebido.toFixed(2).replace('.',',') + ') é menor que o total a cobrar (' + fmtMoney(totalFinal) + ').');
+      btn.disabled = false; btn.textContent = '✅ Confirmar Venda';
+      return;
+    }
 
     var vendaData = {
       clienteId:      isAvulso ? 'avulso' : clienteSel.id,
@@ -369,12 +407,14 @@
       itens,
       totalBruto,
       totalCusto,
-      desconto:       descontoPerc,
-      valorDesconto,
+      desconto:       descontoValor,
+      valorDesconto:  descontoValor,
       totalFinal,
       totalLucro:     totalFinal - totalCusto,
       formaPagamento: formaPgtoLabel,
       parcelas:       pgtoSelecionado === 'Cartão de Crédito' ? parcelas : 1,
+      valorRecebido:  pgtoSelecionado === 'Dinheiro' ? recebido : totalFinal,
+      troco:          trocoFinal,
       status:         'concluida',
       registradoPor:  authUsuario.uid,
       criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
@@ -393,11 +433,12 @@
 
       // Lançamento no caixa (Dinheiro e PIX entram no saldo físico)
       if (pgtoSelecionado === 'Dinheiro' || pgtoSelecionado === 'PIX') {
+        var nomeCliente = isAvulso ? 'Consumidor Final' : clienteSel.nome;
         var movRef = db.collection('movimentacoes_caixa').doc();
         batch.set(movRef, {
           caixaId:        caixaAberto.id,
           tipo:           'entrada',
-          descricao:      'Venda para ' + (isAvulso ? 'Consumidor Final' : clienteSel.nome),
+          descricao:      'Venda para ' + nomeCliente,
           valor:          totalFinal,
           origem:         'venda',
           vendaId:        vendaRef.id,
@@ -405,10 +446,24 @@
           registradoNome: authPerfil.nome || authPerfil.email,
           criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
         });
+        if (pgtoSelecionado === 'Dinheiro' && trocoFinal > 0) {
+          var trocoRef = db.collection('movimentacoes_caixa').doc();
+          batch.set(trocoRef, {
+            caixaId:        caixaAberto.id,
+            tipo:           'saida',
+            descricao:      'Troco — venda para ' + nomeCliente,
+            valor:          trocoFinal,
+            origem:         'troco',
+            vendaId:        vendaRef.id,
+            registradoPor:  authUsuario.uid,
+            registradoNome: authPerfil.nome || authPerfil.email,
+            criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+          });
+        }
       }
 
       await batch.commit();
-      exibirRecibo(vendaRef.id, vendaData, itens, totalFinal);
+      exibirRecibo(vendaRef.id, vendaData, itens, totalFinal, trocoFinal);
 
     } catch (err) {
       alert('Erro ao registrar venda: ' + err.message);
@@ -416,12 +471,17 @@
     }
   }
 
-  function exibirRecibo(vendaId, venda, itens, total) {
+  function exibirRecibo(vendaId, venda, itens, total, trocoFinal) {
+    trocoFinal = trocoFinal || 0;
     var agora  = new Date();
     var numRec = vendaId.substring(0,8).toUpperCase();
     var descontoHtml = venda.desconto > 0
       ? `<div class="receipt-line"><span>Subtotal:</span><span>${fmtMoney(venda.totalBruto)}</span></div>
-         <div class="receipt-line" style="color:#c00"><span>Desconto (${venda.desconto}%):</span><span>− ${fmtMoney(venda.valorDesconto)}</span></div>`
+         <div class="receipt-line" style="color:#c00"><span>Desconto:</span><span>− ${fmtMoney(venda.valorDesconto)}</span></div>`
+      : '';
+    var trocoHtml = (venda.formaPagamento === 'Dinheiro' && venda.valorRecebido > 0)
+      ? `<div class="receipt-line"><span>Valor recebido:</span><span>${fmtMoney(venda.valorRecebido)}</span></div>
+         <div class="receipt-line" style="font-weight:700"><span>Troco:</span><span>${fmtMoney(trocoFinal)}</span></div>`
       : '';
     document.getElementById('reciboConteudo').innerHTML = `
       <div class="receipt-header">
@@ -443,6 +503,7 @@
       <hr class="receipt-divider">
       ${descontoHtml}
       <div class="receipt-line receipt-total"><span>TOTAL</span><span>${fmtMoney(total)}</span></div>
+      ${trocoHtml}
       <hr class="receipt-divider">
       <div class="receipt-footer">Este recibo não possui validade fiscal.<br>Obrigado pela preferência! 🙏</div>`;
     document.getElementById('reciboModal').style.display = 'flex';
@@ -471,7 +532,7 @@
 
   function novaVenda() {
     carrinho = []; clienteSel = null; pgtoSelecionado = null; isAvulso = false;
-    descontoPerc = 0; parcelas = 1;
+    descontoValor = 0; parcelas = 1; troco = 0;
     document.getElementById('avulsoCheck').checked = false;
     document.getElementById('clienteSelectArea').style.display = 'block';
     document.getElementById('avulsoInfo').style.display = 'none';
@@ -483,7 +544,9 @@
     document.getElementById('tLucroPercRow').style.display  = 'none';
     document.getElementById('pgtoSelecionado').style.display    = 'none';
     document.getElementById('parcelamentoSection').style.display = 'none';
-    document.getElementById('parcelamentoLabel').style.display   = 'none';
+    document.getElementById('trocoSection').style.display        = 'none';
+    document.getElementById('trocoDisplay').style.display        = 'none';
+    document.getElementById('valorRecebidoInput').value          = '';
     document.querySelectorAll('.pay-btn').forEach(function(b){ b.classList.remove('selected'); b.classList.add('btn-outline'); });
     renderCarrinho();
     document.getElementById('reciboModal').style.display = 'none';
