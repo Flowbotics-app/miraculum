@@ -118,12 +118,18 @@
         <button class="modal-close" onclick="fecharXmlModal()">✕</button>
       </div>
       <p class="text-muted mb-2" id="xmlArquivoNome"></p>
-      <div style="overflow-x:auto;overflow-y:auto;max-height:55vh">
+      <div id="xmlNfeDupBanner" style="display:none;background:#fff8e1;border:1px solid #f59e0b;border-radius:6px;padding:10px;margin-bottom:10px;font-size:.9rem">
+        ⚠️ <strong>NF-e já importada anteriormente.</strong>
+        <span id="xmlNfeDupInfo"></span>
+        Você pode continuar para importar novamente ou cancelar.
+      </div>
+      <div style="overflow-x:auto;overflow-y:auto;max-height:52vh">
         <table>
           <thead>
             <tr>
               <th style="width:36px"><input type="checkbox" id="xmlCheckAll" onchange="xmlToggleAll(this)"></th>
               <th>Nome do Produto</th>
+              <th>Categoria</th>
               <th>Qtd</th>
               <th>Preço Custo (R$)</th>
               <th>Preço Venda (R$) *</th>
@@ -196,10 +202,13 @@
     try {
       var snap = await db.collection('categorias').orderBy('nome').get();
       var sel  = document.getElementById('categoria');
+      _xmlCategorias = [];
       snap.forEach(function(d) {
-        var opt = document.createElement('option');
-        opt.value = opt.textContent = d.data().nome;
+        var nome = d.data().nome;
+        var opt  = document.createElement('option');
+        opt.value = opt.textContent = nome;
         sel.appendChild(opt);
+        _xmlCategorias.push(nome);
       });
     } catch (err) {
       console.warn('Erro ao carregar categorias:', err.message);
@@ -372,7 +381,7 @@
   }
 
   // ───── Importação XML NF-e ─────
-  var _xmlItens = [], _xmlExistentes = [], _xmlNovos = [];
+  var _xmlItens = [], _xmlExistentes = [], _xmlNovos = [], _xmlCategorias = [], _xmlChNFe = '';
 
   function abrirXmlImport() {
     var inp = document.getElementById('xmlInput');
@@ -384,7 +393,7 @@
     var file = e.target.files[0];
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function(ev) {
+    reader.onload = async function(ev) {
       try {
         var xml  = new DOMParser().parseFromString(ev.target.result, 'text/xml');
         var dets = Array.from(xml.querySelectorAll('det'));
@@ -397,10 +406,34 @@
             custo: parseFloat((det.querySelector('vUnCom') || {textContent:'0'}).textContent) || 0
           };
         });
-        document.getElementById('xmlArquivoNome').textContent = file.name + ' — ' + dets.length + ' item(s) encontrado(s)';
+
+        // Extrai chave da NF-e
+        var chNFeEl = xml.querySelector('chNFe');
+        if (chNFeEl) {
+          _xmlChNFe = chNFeEl.textContent.trim();
+        } else {
+          var infNFe = xml.querySelector('infNFe');
+          _xmlChNFe  = infNFe ? (infNFe.getAttribute('Id') || '').replace(/^NFe/, '') : '';
+        }
+
+        document.getElementById('xmlArquivoNome').textContent = file.name + ' — ' + dets.length + ' item(s) encontrado(s)' + (_xmlChNFe ? ' | Chave: ' + _xmlChNFe.slice(0, 9) + '…' : '');
+        document.getElementById('xmlNfeDupBanner').style.display = 'none';
         _renderXmlTabela();
         _showXmlStep(1);
         document.getElementById('xmlBackdrop').style.display = 'flex';
+
+        // Verifica duplicata da NF-e no Firestore (após abrir modal)
+        if (_xmlChNFe) {
+          try {
+            var nfeSnap = await db.collection('nfe_importadas').where('chNFe', '==', _xmlChNFe).get();
+            if (!nfeSnap.empty) {
+              var imp     = nfeSnap.docs[0].data();
+              var dataImp = imp.importadoEm && imp.importadoEm.toDate ? fmtDateTime(imp.importadoEm.toDate()) : '—';
+              document.getElementById('xmlNfeDupInfo').textContent = ' Importada em ' + dataImp + '. ';
+              document.getElementById('xmlNfeDupBanner').style.display = '';
+            }
+          } catch(e) { /* verificação não-crítica */ }
+        }
       } catch(err) { alert('Erro ao processar XML: ' + err.message); }
     };
     reader.readAsText(file, 'UTF-8');
@@ -408,10 +441,13 @@
 
   function _renderXmlTabela() {
     document.getElementById('xmlCheckAll').checked = true;
+    var catOpts = '<option value="">— Categoria —</option>'
+      + _xmlCategorias.map(function(c) { return '<option value="' + _xEsc(c) + '">' + _xEsc(c) + '</option>'; }).join('');
     document.getElementById('xmlTbody').innerHTML = _xmlItens.map(function(it) {
       return '<tr>'
         + '<td><input type="checkbox" class="xml-chk" data-idx="' + it.idx + '" checked></td>'
         + '<td><input type="text" class="form-control" id="xn' + it.idx + '" value="' + _xEsc(it.nome) + '" style="min-width:180px"></td>'
+        + '<td><select class="form-control" id="xcat' + it.idx + '" style="min-width:120px">' + catOpts + '</select></td>'
         + '<td><input type="number" class="form-control" id="xq' + it.idx + '" value="' + it.qtd + '" min="0" step="0.001" style="width:80px"></td>'
         + '<td><input type="number" class="form-control" id="xc' + it.idx + '" value="' + it.custo + '" min="0" step="0.01" style="width:100px"></td>'
         + '<td><input type="number" class="form-control" id="xv' + it.idx + '" placeholder="Obrigatório" min="0" step="0.01" style="width:110px"></td>'
@@ -434,13 +470,14 @@
     _xmlItens.forEach(function(it) {
       var chk = document.querySelector('.xml-chk[data-idx="' + it.idx + '"]');
       if (!chk || !chk.checked) return;
-      var nome  = document.getElementById('xn' + it.idx).value.trim();
-      var qtd   = parseFloat(document.getElementById('xq' + it.idx).value) || 0;
-      var custo = parseFloat(document.getElementById('xc' + it.idx).value) || 0;
-      var venda = parseFloat(document.getElementById('xv' + it.idx).value) || 0;
+      var nome      = document.getElementById('xn'   + it.idx).value.trim();
+      var categoria = document.getElementById('xcat' + it.idx).value;
+      var qtd       = parseFloat(document.getElementById('xq' + it.idx).value) || 0;
+      var custo     = parseFloat(document.getElementById('xc' + it.idx).value) || 0;
+      var venda     = parseFloat(document.getElementById('xv' + it.idx).value) || 0;
       if (!nome)      { erros.push('Item ' + (it.idx + 1) + ': nome não pode ser vazio'); return; }
       if (venda <= 0) { erros.push('"' + nome + '": preço de venda é obrigatório'); return; }
-      selecionados.push({ idx: it.idx, nome: nome, qtd: qtd, custo: custo, venda: venda });
+      selecionados.push({ idx: it.idx, nome: nome, categoria: categoria, qtd: qtd, custo: custo, venda: venda });
     });
     if (!selecionados.length) { alert('Selecione ao menos um item para importar.'); return; }
     if (erros.length) { alert('Corrija antes de continuar:\n• ' + erros.join('\n• ')); return; }
@@ -490,13 +527,17 @@
 
     if (_xmlNovos.length) {
       secNovos.style.display = '';
+      var catOpts = '<option value="">— Categoria —</option>'
+        + _xmlCategorias.map(function(c) { return '<option value="' + _xEsc(c) + '">' + _xEsc(c) + '</option>'; }).join('');
       document.getElementById('xmlListaNovos').innerHTML = _xmlNovos.map(function(nv, i) {
+        var selCat = catOpts.replace('value="' + _xEsc(nv.item.categoria) + '"', 'value="' + _xEsc(nv.item.categoria) + '" selected');
         return '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px">'
           + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
           + '<input type="text" class="form-control" id="xmlNN' + i + '" value="' + _xEsc(nv.nomeEditado) + '" style="flex:1;min-width:160px" onchange="_xmlNovoNome(' + i + ',this.value)">'
-          + '<span class="text-muted" style="font-size:.85rem;white-space:nowrap">'
+          + '<select class="form-control" id="xmlNCat' + i + '" style="min-width:120px" onchange="_xmlNovoCat(' + i + ',this.value)">' + selCat + '</select>'
+          + '</div>'
+          + '<div class="text-muted" style="font-size:.82rem;margin-top:4px">'
           + 'Qtd: ' + nv.item.qtd + ' | Custo: ' + fmtMoney(nv.item.custo) + ' | Venda: ' + fmtMoney(nv.item.venda)
-          + '</span>'
           + '</div>'
           + '</div>';
       }).join('');
@@ -505,6 +546,7 @@
 
   function _xmlSetAcao(i, acao) { _xmlExistentes[i].acao = acao; }
   function _xmlNovoNome(i, v)   { _xmlNovos[i].nomeEditado = v.trim(); }
+  function _xmlNovoCat(i, v)    { _xmlNovos[i].item.categoria = v; }
 
   async function xmlExecutar() {
     var btn = document.getElementById('xmlBtnExecutar');
@@ -528,10 +570,12 @@
         var nome  = nomeEl ? nomeEl.value.trim() : nv.nomeEditado;
         if (!nome) { erros.push('Nome vazio — produto ignorado.'); ignorados++; continue; }
         try {
+          var catEl = document.getElementById('xmlNCat' + ni);
+          var cat   = catEl ? catEl.value : nv.item.categoria || '';
           var custo = nv.item.custo, venda = nv.item.venda;
           await db.collection('produtos').add({
             nome:          nome,
-            categoria:     '',
+            categoria:     cat,
             precoCusto:    custo,
             precoVenda:    venda,
             margemLucro:   custo > 0 ? ((venda - custo) / custo * 100) : 0,
@@ -543,6 +587,20 @@
           criados++;
         } catch(err) { erros.push('Erro ao criar "' + nome + '": ' + err.message); }
       }
+
+      // Registra NF-e como importada para evitar duplicação futura
+      if (_xmlChNFe) {
+        try {
+          await db.collection('nfe_importadas').add({
+            chNFe:       _xmlChNFe,
+            importadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+            criados:     criados,
+            atualizados: atualizados,
+            ignorados:   ignorados
+          });
+        } catch(e) { /* não-crítico */ }
+      }
+
       var html = '<ul style="list-style:none;padding:0;line-height:2">'
         + '<li>✅ ' + criados     + ' produto(s) criado(s)</li>'
         + '<li>🔄 ' + atualizados + ' estoque(s) atualizado(s)</li>'
@@ -566,7 +624,7 @@
 
   function fecharXmlModal() {
     document.getElementById('xmlBackdrop').style.display = 'none';
-    _xmlItens = []; _xmlExistentes = []; _xmlNovos = [];
+    _xmlItens = []; _xmlExistentes = []; _xmlNovos = []; _xmlChNFe = '';
   }
   function fecharXmlModalFora(e) {
     if (e.target === document.getElementById('xmlBackdrop')) fecharXmlModal();
