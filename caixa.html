@@ -317,36 +317,41 @@
   }
 
   // ── Abrir caixa ─────────────────────────────────────────────
+  // Usa transação com documento sentinela (config/caixaAtivo) para garantir
+  // abertura atômica — dois cliques simultâneos não criam dois caixas abertos.
   async function abrirCaixa() {
     var valorInput = parseFloat(document.getElementById('valorInicialInput').value) || 0;
     var obs        = document.getElementById('obsAbertura').value.trim();
 
     if (valorInput < 0) { alert('Informe um valor inicial válido (≥ 0).'); return; }
 
-    // Verifica dupla abertura (concorrência)
-    var check = await db.collection('caixas').where('status', '==', 'aberto').limit(1).get();
-    if (!check.empty) {
-      alert('Já existe um caixa aberto. Atualize a página.');
-      verificarCaixa();
-      return;
-    }
+    var sentinelRef = db.collection('config').doc('caixaAtivo');
+    var caixaRef    = db.collection('caixas').doc();
 
     try {
-      var doc = await db.collection('caixas').add({
-        status:      'aberto',
-        valorInicial: valorInput,
-        obs:          obs,
-        abertoPor:   authUsuario.uid,
-        abertoNome:  authPerfil.nome || authPerfil.email,
-        abertoEm:    firebase.firestore.FieldValue.serverTimestamp(),
-        fechadoEm:   null,
-        fechadoPor:  null,
-        fechadoNome: null,
-        valorContado: null,
-        diferenca:    null
+      await db.runTransaction(async function(t) {
+        var sentinel = await t.get(sentinelRef);
+        if (sentinel.exists && sentinel.data().ativo === true) {
+          throw new Error('Já existe um caixa aberto. Atualize a página.');
+        }
+
+        t.set(caixaRef, {
+          status:       'aberto',
+          valorInicial: valorInput,
+          obs:          obs,
+          abertoPor:    authUsuario.uid,
+          abertoNome:   authPerfil.nome || authPerfil.email,
+          abertoEm:     firebase.firestore.FieldValue.serverTimestamp(),
+          fechadoEm:    null,
+          fechadoPor:   null,
+          fechadoNome:  null,
+          valorContado: null,
+          diferenca:    null
+        });
+        t.set(sentinelRef, { ativo: true, caixaId: caixaRef.id });
       });
 
-      caixaAtual = { id: doc.id, status: 'aberto', valorInicial: valorInput, obs };
+      caixaAtual = { id: caixaRef.id, status: 'aberto', valorInicial: valorInput, obs };
       verificarCaixa();
     } catch (err) {
       alert('Erro ao abrir caixa: ' + err.message);
@@ -461,7 +466,9 @@
     btn.textContent = 'Fechando…';
 
     try {
-      await db.collection('caixas').doc(caixaAtual.id).update({
+      // Atualiza o caixa e libera o sentinela em lote atômico
+      var closeBatch = db.batch();
+      closeBatch.update(db.collection('caixas').doc(caixaAtual.id), {
         status:       'fechado',
         fechadoEm:    firebase.firestore.FieldValue.serverTimestamp(),
         fechadoPor:   authUsuario.uid,
@@ -475,6 +482,8 @@
           saldoEsperado: saldoEsp
         }
       });
+      closeBatch.set(db.collection('config').doc('caixaAtivo'), { ativo: false, caixaId: null });
+      await closeBatch.commit();
 
       if (unsubMovimentos) { unsubMovimentos(); unsubMovimentos = null; }
       caixaAtual = null;

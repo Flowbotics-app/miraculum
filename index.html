@@ -131,10 +131,10 @@
                     : '—';
                   return `<tr>
                     <td style="white-space:nowrap">${hora}</td>
-                    <td>${v.clienteNome || 'Consumidor Final'}</td>
+                    <td>${escapeHtml(v.clienteNome) || 'Consumidor Final'}</td>
                     <td class="text-muted">${(v.itens||[]).length} item(s)</td>
                     <td class="fw-bold text-gold">${fmtMoney(v.totalBruto)}</td>
-                    <td>${v.formaPagamento || '—'}</td>
+                    <td>${escapeHtml(v.formaPagamento) || '—'}</td>
                   </tr>`;
                 }).join('')}
               </tbody>
@@ -163,8 +163,8 @@
               <tbody>
                 ${criticos.map(function(p) { return `
                   <tr>
-                    <td class="fw-bold">${p.nome}</td>
-                    <td class="text-muted">${p.categoria || '—'}</td>
+                    <td class="fw-bold">${escapeHtml(p.nome)}</td>
+                    <td class="text-muted">${escapeHtml(p.categoria) || '—'}</td>
                     <td class="text-danger fw-bold">${p.quantidade || 0}</td>
                     <td>${p.estoqueMinimo || 0}</td>
                   </tr>`; }).join('')}
@@ -175,7 +175,7 @@
 
     } catch (err) {
       document.getElementById('vendasHoje').innerHTML =
-        `<div class="alert alert-danger">Erro ao carregar: ${err.message}</div>`;
+        `<div class="alert alert-danger">Erro ao carregar: ${escapeHtml(err.message)}</div>`;
     }
   }
 </script>

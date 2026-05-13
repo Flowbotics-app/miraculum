@@ -192,14 +192,14 @@
     var found = clientes.filter(function(c){ return c.nome.toLowerCase().includes(q)||(c.telefone||'').includes(q); }).slice(0,8);
     if (!found.length) { dd.style.display='none'; return; }
     dd.style.display = 'block';
-    dd.innerHTML = found.map(function(c){ return `<div class="search-dropdown-item" onmousedown="selecionarCliente('${c.id}')"><strong>${c.nome}</strong>${c.telefone?' — '+c.telefone:''}</div>`; }).join('');
+    dd.innerHTML = found.map(function(c){ return `<div class="search-dropdown-item" onmousedown="selecionarCliente('${c.id}')"><strong>${escapeHtml(c.nome)}</strong>${c.telefone?' — '+escapeHtml(c.telefone):''}</div>`; }).join('');
   }
 
   function selecionarCliente(id) {
     clienteSel = clientes.find(function(c){ return c.id===id; });
     document.getElementById('clienteSearch').value = '';
     document.getElementById('clienteDropdown').style.display = 'none';
-    document.getElementById('clienteNomeExibido').innerHTML = '✓ <strong>'+clienteSel.nome+'</strong>'+(clienteSel.telefone?' — '+clienteSel.telefone:'');
+    document.getElementById('clienteNomeExibido').innerHTML = '✓ <strong>'+escapeHtml(clienteSel.nome)+'</strong>'+(clienteSel.telefone?' — '+escapeHtml(clienteSel.telefone):'');
     document.getElementById('clienteSelecionado').style.display = 'block';
   }
 
@@ -227,7 +227,7 @@
     dd.innerHTML = found.map(function(p) {
       var sem = (p.quantidade||0) <= 0;
       return `<div class="search-dropdown-item ${sem?'disabled':''}" ${sem?'':` onmousedown="adicionarAoCarrinho('${p.id}')"`}>
-        <strong>${p.nome}</strong> — ${fmtMoney(p.precoVenda)}
+        <strong>${escapeHtml(p.nome)}</strong> — ${fmtMoney(p.precoVenda)}
         ${sem ? ' <span class="text-danger">(sem estoque)</span>' : ` <span class="text-muted">${p.quantidade} un.</span>`}
       </div>`;
     }).join('');
@@ -271,7 +271,7 @@
       totalBruto += sub; totalCusto += cost;
       return `<div class="cart-item">
         <div class="cart-item-info">
-          <div class="cart-item-name">${item.nome}</div>
+          <div class="cart-item-name">${escapeHtml(item.nome)}</div>
           <div class="cart-item-price">${fmtMoney(item.precoVenda)} × ${item.quantidade} = <strong>${fmtMoney(sub)}</strong> <span class="text-muted">| lucro: ${fmtMoney(sub-cost)}</span></div>
         </div>
         <div class="qty-control">
@@ -421,23 +421,37 @@
       criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
     };
 
-    try {
-      var batch    = db.batch();
-      var vendaRef = db.collection('vendas').doc();
-      batch.set(vendaRef, vendaData);
+    // Pre-cria referência da venda para poder usá-la no caixa após transação
+    var vendaRef = db.collection('vendas').doc();
+    var prodRefs = itens.map(function(item) { return db.collection('produtos').doc(item.produtoId); });
 
-      itens.forEach(function(item) {
-        batch.update(db.collection('produtos').doc(item.produtoId), {
-          quantidade: firebase.firestore.FieldValue.increment(-item.quantidade)
+    try {
+      // Transação atômica: valida estoque atual e debita, evitando estoque negativo
+      // em cenários de venda concorrente (dois vendedores vendendo o mesmo item)
+      await db.runTransaction(async function(t) {
+        var prodDocs = await Promise.all(prodRefs.map(function(ref) { return t.get(ref); }));
+
+        for (var i = 0; i < itens.length; i++) {
+          var estoqueAtual = ((prodDocs[i].data()) || {}).quantidade || 0;
+          if (estoqueAtual < itens[i].quantidade) {
+            throw new Error('Estoque insuficiente para "' + itens[i].nome +
+              '". Disponível: ' + estoqueAtual + ', solicitado: ' + itens[i].quantidade);
+          }
+        }
+
+        t.set(vendaRef, vendaData);
+        prodRefs.forEach(function(ref, i) {
+          t.update(ref, { quantidade: firebase.firestore.FieldValue.increment(-itens[i].quantidade) });
         });
       });
 
-      // Lançamento no caixa (Dinheiro e PIX entram no saldo físico)
+      // Após transação: registra movimentações de caixa (Dinheiro e PIX)
       if (pgtoSelecionado === 'Dinheiro' || pgtoSelecionado === 'PIX') {
-        var nomeCliente = isAvulso ? 'Consumidor Final' : clienteSel.nome;
+        var nomeCliente  = isAvulso ? 'Consumidor Final' : clienteSel.nome;
         var valorEntrada = pgtoSelecionado === 'Dinheiro' ? recebido : totalFinal;
-        var movRef = db.collection('movimentacoes_caixa').doc();
-        batch.set(movRef, {
+        var caixaBatch   = db.batch();
+        var movRef       = db.collection('movimentacoes_caixa').doc();
+        caixaBatch.set(movRef, {
           caixaId:        caixaAberto.id,
           tipo:           'entrada',
           descricao:      'Venda para ' + nomeCliente,
@@ -450,7 +464,7 @@
         });
         if (pgtoSelecionado === 'Dinheiro' && trocoFinal > 0) {
           var trocoRef = db.collection('movimentacoes_caixa').doc();
-          batch.set(trocoRef, {
+          caixaBatch.set(trocoRef, {
             caixaId:        caixaAberto.id,
             tipo:           'saida',
             descricao:      'Troco — venda para ' + nomeCliente,
@@ -462,9 +476,9 @@
             criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
           });
         }
+        await caixaBatch.commit();
       }
 
-      await batch.commit();
       exibirRecibo(vendaRef.id, vendaData, itens, totalFinal, trocoFinal);
 
     } catch (err) {
@@ -495,12 +509,12 @@
       </div>
       <hr class="receipt-divider">
       <div class="receipt-line"><span>Data:</span>      <span>${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span></div>
-      <div class="receipt-line"><span>Cliente:</span>   <span>${venda.clienteNome}</span></div>
-      <div class="receipt-line"><span>Pagamento:</span> <span>${venda.formaPagamento}</span></div>
+      <div class="receipt-line"><span>Cliente:</span>   <span>${escapeHtml(venda.clienteNome)}</span></div>
+      <div class="receipt-line"><span>Pagamento:</span> <span>${escapeHtml(venda.formaPagamento)}</span></div>
       <hr class="receipt-divider">
       <div style="font-weight:700;font-size:0.8rem;margin-bottom:4px">ITENS</div>
       ${itens.map(function(i){ return `
-        <div class="receipt-line"><span>${i.nome}</span><span>${fmtMoney(i.subtotal)}</span></div>
+        <div class="receipt-line"><span>${escapeHtml(i.nome)}</span><span>${fmtMoney(i.subtotal)}</span></div>
         <div style="color:#888;font-size:0.76rem;padding-left:8px">${i.quantidade} un. × ${fmtMoney(i.precoVenda)}</div>`; }).join('')}
       <hr class="receipt-divider">
       ${descontoHtml}

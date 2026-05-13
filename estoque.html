@@ -266,8 +266,8 @@
               var critico = (p.quantidade||0) <= (p.estoqueMinimo||0);
               var pct     = p.estoqueMinimo > 0 ? Math.min(100, ((p.quantidade||0) / p.estoqueMinimo) * 50) : 100;
               return `<tr>
-                <td><span class="fw-bold">${p.nome}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
-                <td class="text-muted">${p.categoria||'—'}</td>
+                <td><span class="fw-bold">${_xEsc(p.nome)}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
+                <td class="text-muted">${_xEsc(p.categoria||'—')}</td>
                 <td>${fmtMoney(p.precoCusto)}</td>
                 <td class="fw-bold">${fmtMoney(p.precoVenda)}</td>
                 <td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>

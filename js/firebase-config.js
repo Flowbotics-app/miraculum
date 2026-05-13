@@ -18,6 +18,17 @@ firebase.initializeApp(firebaseConfig);
 
 const db = firebase.firestore();
 
+// Escapa caracteres HTML para prevenir XSS ao inserir dados em innerHTML.
+function escapeHtml(unsafe) {
+  if (unsafe == null) return '';
+  return String(unsafe)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // Habilita persistência offline (opcional — permite uso sem internet)
 db.enablePersistence({ synchronizeTabs: true }).catch(err => {
   if (err.code === 'failed-precondition') {

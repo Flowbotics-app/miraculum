@@ -127,10 +127,10 @@
           <tbody>
             ${lista.map(function(c) { return `
               <tr>
-                <td class="fw-bold">${c.nome}</td>
-                <td>${c.telefone ? `<a href="tel:${c.telefone}" style="color:var(--primary)">${c.telefone}</a>` : '<span class="text-muted">—</span>'}</td>
-                <td>${c.email    ? `<a href="mailto:${c.email}" style="color:var(--primary)">${c.email}</a>` : '<span class="text-muted">—</span>'}</td>
-                <td class="text-muted">${c.observacoes ? c.observacoes.substring(0,40)+(c.observacoes.length>40?'…':'') : '—'}</td>
+                <td class="fw-bold">${escapeHtml(c.nome)}</td>
+                <td>${c.telefone ? `<a href="tel:${escapeHtml(c.telefone)}" style="color:var(--primary)">${escapeHtml(c.telefone)}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td>${c.email    ? `<a href="mailto:${escapeHtml(c.email)}" style="color:var(--primary)">${escapeHtml(c.email)}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td class="text-muted">${c.observacoes ? escapeHtml(c.observacoes.substring(0,40))+(c.observacoes.length>40?'…':'') : '—'}</td>
                 <td>
                   <div class="flex gap-1">
                     <button class="btn btn-sm btn-outline" onclick="verDetalhes('${c.id}')" title="Detalhes">👁️</button>
@@ -198,10 +198,10 @@
     document.getElementById('detalhesConteudo').innerHTML = `
       <div class="form-group">
         <span class="section-label">Contato</span>
-        <p><strong>Telefone:</strong> ${c.telefone||'—'}</p>
-        <p><strong>E-mail:</strong> ${c.email||'—'}</p>
+        <p><strong>Telefone:</strong> ${escapeHtml(c.telefone)||'—'}</p>
+        <p><strong>E-mail:</strong> ${escapeHtml(c.email)||'—'}</p>
       </div>
-      ${c.observacoes ? `<div class="form-group"><span class="section-label">Observações</span><p>${c.observacoes}</p></div>` : ''}
+      ${c.observacoes ? `<div class="form-group"><span class="section-label">Observações</span><p>${escapeHtml(c.observacoes)}</p></div>` : ''}
       <div class="form-group">
         <span class="section-label">Histórico</span>
         <div class="stats-grid" style="grid-template-columns:1fr 1fr">
