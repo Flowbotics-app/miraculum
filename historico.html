@@ -180,10 +180,10 @@
                 return `
                 <tr>
                   <td style="white-space:nowrap;font-size:0.82rem">${fmtDateTime(v.criadoEm)}</td>
-                  <td>${v.clienteNome||'Consumidor Final'}</td>
+                  <td>${escapeHtml(v.clienteNome)||'Consumidor Final'}</td>
                   <td class="text-muted text-center">${(v.itens||[]).length}</td>
                   <td class="fw-bold ${v.status==='cancelada'?'text-muted':'text-gold'}">${fmtMoney(totalExib)}</td>
-                  <td class="text-muted">${v.formaPagamento||'—'}</td>
+                  <td class="text-muted">${escapeHtml(v.formaPagamento)||'—'}</td>
                   <td><span class="badge ${v.status==='concluida'?'badge-success':'badge-danger'}">${v.status==='concluida'?'Concluída':'Cancelada'}</span></td>
                   <td>
                     <div class="flex gap-1">
@@ -216,43 +216,64 @@
     if (!confirm('Cancelar esta venda?\n\n• Status → Cancelada\n• Estoque será estornado\n• Se foi pago em Dinheiro ou PIX, uma saída será lançada no caixa aberto\n\nConfirmar?')) return;
 
     try {
-      var doc   = await db.collection('vendas').doc(id).get();
-      var venda = doc.data();
-      var batch = db.batch();
+      var vendaRef = db.collection('vendas').doc(id);
+      var vendaDados = null;
 
-      batch.update(db.collection('vendas').doc(id), { status: 'cancelada' });
+      // Transação atômica: verifica status, restaura estoque e marca como cancelada.
+      // Garante idempotência — duplo-clique não cancela duas vezes.
+      await db.runTransaction(async function(t) {
+        var vendaDoc = await t.get(vendaRef);
+        if (!vendaDoc.exists) throw new Error('Venda não encontrada.');
 
-      for (var item of (venda.itens||[])) {
-        var prodRef  = db.collection('produtos').doc(item.produtoId);
-        var prodSnap = await prodRef.get();
-        if (prodSnap.exists) {
-          batch.update(prodRef, {
-            quantidade: firebase.firestore.FieldValue.increment(item.quantidade)
-          });
+        var data = vendaDoc.data();
+
+        // Idempotência: se já cancelada, encerra sem ação
+        if (data.status === 'cancelada') return;
+        if (data.status !== 'concluida') throw new Error('Só é possível cancelar vendas concluídas.');
+
+        vendaDados = data;
+
+        // Lê os documentos de produto dentro da transação para garantir consistência
+        var itens    = data.itens || [];
+        var prodRefs = itens.map(function(item) { return db.collection('produtos').doc(item.produtoId); });
+        var prodDocs = await Promise.all(prodRefs.map(function(ref) { return t.get(ref); }));
+
+        t.update(vendaRef, {
+          status:       'cancelada',
+          canceladoEm: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        prodDocs.forEach(function(prodDoc, i) {
+          if (prodDoc.exists) {
+            t.update(prodRefs[i], {
+              quantidade: firebase.firestore.FieldValue.increment(itens[i].quantidade)
+            });
+          }
+        });
+      });
+
+      // Após transação: registra estorno no caixa (escrita não-crítica separada)
+      if (vendaDados) {
+        var pgtoBase = (vendaDados.formaPagamento||'').split(' ')[0];
+        if (pgtoBase === 'Dinheiro' || pgtoBase === 'PIX') {
+          var caixaSnap = await db.collection('caixas').where('status','==','aberto').limit(1).get();
+          if (!caixaSnap.empty) {
+            var valorEstorno = vendaDados.totalFinal != null ? vendaDados.totalFinal : vendaDados.totalBruto;
+            await db.collection('movimentacoes_caixa').add({
+              caixaId:        caixaSnap.docs[0].id,
+              tipo:           'saida',
+              descricao:      'Estorno de venda — ' + (vendaDados.clienteNome||'Consumidor Final'),
+              valor:          valorEstorno || 0,
+              origem:         'estorno',
+              vendaId:        id,
+              registradoPor:  authUsuario.uid,
+              registradoNome: authPerfil.nome || authPerfil.email,
+              criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
+            });
+          }
         }
       }
 
-      var pgtoBase = (venda.formaPagamento||'').split(' ')[0];
-      if (pgtoBase === 'Dinheiro' || pgtoBase === 'PIX') {
-        var caixaSnap = await db.collection('caixas').where('status','==','aberto').limit(1).get();
-        if (!caixaSnap.empty) {
-          var movRef = db.collection('movimentacoes_caixa').doc();
-          var valorEstorno = venda.totalFinal != null ? venda.totalFinal : venda.totalBruto;
-          batch.set(movRef, {
-            caixaId:        caixaSnap.docs[0].id,
-            tipo:           'saida',
-            descricao:      'Estorno de venda — ' + (venda.clienteNome||'Consumidor Final'),
-            valor:          valorEstorno || 0,
-            origem:         'estorno',
-            vendaId:        id,
-            registradoPor:  authUsuario.uid,
-            registradoNome: authPerfil.nome || authPerfil.email,
-            criadoEm:       firebase.firestore.FieldValue.serverTimestamp()
-          });
-        }
-      }
-
-      await batch.commit();
       alert('Venda cancelada. Estoque e caixa atualizados.');
       carregarVendas();
     } catch (err) {
@@ -272,15 +293,15 @@
       </div>
       <div class="form-row mb-2">
         <div><span class="section-label">Data</span><p>${fmtDateTime(v.criadoEm)}</p></div>
-        <div><span class="section-label">Pagamento</span><p>${v.formaPagamento||'—'}</p></div>
+        <div><span class="section-label">Pagamento</span><p>${escapeHtml(v.formaPagamento)||'—'}</p></div>
       </div>
-      <div class="form-group"><span class="section-label">Cliente</span><p class="fw-bold">${v.clienteNome||'Consumidor Final'}</p></div>
+      <div class="form-group"><span class="section-label">Cliente</span><p class="fw-bold">${escapeHtml(v.clienteNome)||'Consumidor Final'}</p></div>
       <span class="section-label">Itens</span>
       <div class="table-wrap mb-2">
         <table>
           <thead><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Subtotal</th><th>Lucro</th></tr></thead>
           <tbody>
-            ${itens.map(function(i){ return `<tr><td>${i.nome}</td><td class="text-center">${i.quantidade}</td><td>${fmtMoney(i.precoVenda)}</td><td class="fw-bold">${fmtMoney(i.subtotal)}</td><td class="text-success">${fmtMoney(i.lucro)}</td></tr>`; }).join('')}
+            ${itens.map(function(i){ return `<tr><td>${escapeHtml(i.nome)}</td><td class="text-center">${i.quantidade}</td><td>${fmtMoney(i.precoVenda)}</td><td class="fw-bold">${fmtMoney(i.subtotal)}</td><td class="text-success">${fmtMoney(i.lucro)}</td></tr>`; }).join('')}
           </tbody>
         </table>
       </div>
@@ -318,12 +339,12 @@
       </div>
       <hr class="receipt-divider">
       <div class="receipt-line"><span>Data:</span>      <span>${fmtDateTime(v.criadoEm)}</span></div>
-      <div class="receipt-line"><span>Cliente:</span>   <span>${v.clienteNome||'Consumidor Final'}</span></div>
-      <div class="receipt-line"><span>Pagamento:</span> <span>${v.formaPagamento||'—'}</span></div>
+      <div class="receipt-line"><span>Cliente:</span>   <span>${escapeHtml(v.clienteNome)||'Consumidor Final'}</span></div>
+      <div class="receipt-line"><span>Pagamento:</span> <span>${escapeHtml(v.formaPagamento)||'—'}</span></div>
       <div class="receipt-line"><span>Status:</span>    <span>${v.status==='concluida'?'Concluída':'CANCELADA'}</span></div>
       <hr class="receipt-divider">
       <div style="font-weight:700;font-size:0.8rem;margin-bottom:4px">ITENS</div>
-      ${itens.map(function(i){ return `<div class="receipt-line"><span>${i.nome}</span><span>${fmtMoney(i.subtotal)}</span></div><div style="color:#888;font-size:0.76rem;padding-left:8px">${i.quantidade} un. × ${fmtMoney(i.precoVenda)}</div>`; }).join('')}
+      ${itens.map(function(i){ return `<div class="receipt-line"><span>${escapeHtml(i.nome)}</span><span>${fmtMoney(i.subtotal)}</span></div><div style="color:#888;font-size:0.76rem;padding-left:8px">${i.quantidade} un. × ${fmtMoney(i.precoVenda)}</div>`; }).join('')}
       <hr class="receipt-divider">
       ${descontoHtml}
       <div class="receipt-line receipt-total"><span>TOTAL</span><span>${fmtMoney(totalExibido)}</span></div>

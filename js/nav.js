@@ -56,7 +56,7 @@ function injectNav(currentPage, perfil) {
           <div class="nav-user-info">
             <span style="font-size:1.1rem">👤</span>
             <div style="min-width:0">
-              <span class="nav-user-name">${nomeExib}</span>
+              <span class="nav-user-name">${escapeHtml(nomeExib)}</span>
               ${badgePerfil}
             </div>
           </div>
