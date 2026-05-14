@@ -109,12 +109,12 @@
                 ? c.criadoEm.toDate().toLocaleDateString('pt-BR')
                 : '—';
               return `<tr>
-                <td class="fw-bold">${c.nome}</td>
+                <td class="fw-bold">${escapeHtml(c.nome)}</td>
                 <td class="text-muted">${data}</td>
                 <td>
                   <div class="flex gap-1">
                     <button class="btn btn-sm btn-outline" onclick="editarCategoria('${c.id}')" title="Editar">✏️</button>
-                    <button class="btn btn-sm btn-danger"  onclick="excluirCategoria('${c.id}',\`${c.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirCategoria('${c.id}')" title="Excluir">🗑️</button>
                   </div>
                 </td>
               </tr>`;
@@ -174,7 +174,9 @@
     }
   }
 
-  async function excluirCategoria(id, nome) {
+  async function excluirCategoria(id) {
+    var cat = categorias.find(function(x) { return x.id === id; });
+    var nome = cat ? cat.nome : id;
     if (!confirm('Excluir a categoria "' + nome + '"?\n\nProdutos cadastrados com essa categoria não serão afetados.')) return;
     try { await db.collection('categorias').doc(id).delete(); }
     catch (err) { alert('Erro: ' + err.message); }

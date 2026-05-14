@@ -119,7 +119,7 @@
     if (!dados.length) return '<p class="text-muted">Sem dados no período.</p>';
     return '<div class="chart-bar-wrap">' + dados.map(function(d) { return `
       <div class="chart-bar-row">
-        <span class="chart-bar-label" title="${d[0]}">${d[0]}</span>
+        <span class="chart-bar-label" title="${escapeHtml(d[0])}">${escapeHtml(d[0])}</span>
         <div class="chart-bar-track"><div class="chart-bar-fill" style="width:${maxVal>0?(d[1]/maxVal*100).toFixed(1):0}%"></div></div>
         <span class="chart-bar-val">${formatarVal(d[1])}</span>
       </div>`; }).join('') + '</div>';
@@ -180,14 +180,14 @@
       var maxPgto = pgtoEnt.length ? pgtoEnt[0][1] : 1;
       document.getElementById('graficoPagamentos').innerHTML = vendas.length === 0
         ? '<p class="text-muted">Sem dados.</p>'
-        : barras(pgtoEnt, maxPgto, fmtMoney) + `<div class="table-wrap mt-2"><table><thead><tr><th>Forma</th><th>Total</th><th>%</th></tr></thead><tbody>${pgtoEnt.map(function(e){ return `<tr><td>${e[0]}</td><td class="fw-bold">${fmtMoney(e[1])}</td><td class="text-muted">${totalReceita>0?(e[1]/totalReceita*100).toFixed(1):0}%</td></tr>`; }).join('')}</tbody></table></div>`;
+        : barras(pgtoEnt, maxPgto, fmtMoney) + `<div class="table-wrap mt-2"><table><thead><tr><th>Forma</th><th>Total</th><th>%</th></tr></thead><tbody>${pgtoEnt.map(function(e){ return `<tr><td>${escapeHtml(e[0])}</td><td class="fw-bold">${fmtMoney(e[1])}</td><td class="text-muted">${totalReceita>0?(e[1]/totalReceita*100).toFixed(1):0}%</td></tr>`; }).join('')}</tbody></table></div>`;
 
       var topProd = Object.entries(mapProd).sort(function(a,b){ return b[1].qtd-a[1].qtd; }).slice(0,12);
       var maxQtd  = topProd.length ? topProd[0][1].qtd : 1;
       document.getElementById('graficoProdutos').innerHTML = topProd.length === 0
         ? '<p class="text-muted">Sem dados.</p>'
         : barras(topProd.map(function(e){ return [e[0], e[1].qtd]; }), maxQtd, function(v){ return v+' un.'; }) +
-          `<div class="table-wrap mt-2"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Receita</th><th>Lucro</th></tr></thead><tbody>${topProd.map(function(e){ return `<tr><td>${e[0]}</td><td class="fw-bold">${e[1].qtd}</td><td>${fmtMoney(e[1].receita)}</td><td class="text-success">${fmtMoney(e[1].lucro)}</td></tr>`; }).join('')}</tbody></table></div>`;
+          `<div class="table-wrap mt-2"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Receita</th><th>Lucro</th></tr></thead><tbody>${topProd.map(function(e){ return `<tr><td>${escapeHtml(e[0])}</td><td class="fw-bold">${e[1].qtd}</td><td>${fmtMoney(e[1].receita)}</td><td class="text-success">${fmtMoney(e[1].lucro)}</td></tr>`; }).join('')}</tbody></table></div>`;
 
       function parseBR(s) { var p = s.split('/'); return new Date(p[2], p[1]-1, p[0]); }
       var diasEnt = Object.entries(mapDia).sort(function(a,b){ return parseBR(b[0]) - parseBR(a[0]); });

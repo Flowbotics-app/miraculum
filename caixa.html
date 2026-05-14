@@ -246,8 +246,8 @@
     document.getElementById('caixaFechado').style.display = 'none';
 
     document.getElementById('caixaInfoAberto').innerHTML =
-      `Aberto em ${fmtDateTime(caixaAtual.abertoEm)} por <strong>${caixaAtual.abertoNome || '—'}</strong>` +
-      (caixaAtual.obs ? ` &nbsp;·&nbsp; ${caixaAtual.obs}` : '');
+      `Aberto em ${fmtDateTime(caixaAtual.abertoEm)} por <strong>${escapeHtml(caixaAtual.abertoNome) || '—'}</strong>` +
+      (caixaAtual.obs ? ` &nbsp;·&nbsp; ${escapeHtml(caixaAtual.obs)}` : '');
 
     document.getElementById('sValorInicial').textContent = fmtMoney(caixaAtual.valorInicial);
 
@@ -303,10 +303,10 @@
         <div class="mov-item">
           <div class="mov-icon ${m.tipo}">${icone}</div>
           <div class="mov-info">
-            <div class="mov-desc">${m.descricao || '—'}</div>
+            <div class="mov-desc">${escapeHtml(m.descricao) || '—'}</div>
             <div class="mov-meta">
               ${origemLabel} &nbsp;·&nbsp; ${fmtDateTime(m.criadoEm)}
-              &nbsp;·&nbsp; ${m.registradoNome || '—'}
+              &nbsp;·&nbsp; ${escapeHtml(m.registradoNome) || '—'}
             </div>
           </div>
           <div class="mov-valor ${m.tipo}">
@@ -582,8 +582,8 @@
 
     document.getElementById('detalheHistConteudo').innerHTML = `
       <div class="form-row mb-2">
-        <div><span class="section-label">Abertura</span><p>${fmtDateTime(c.abertoEm)}<br><small class="text-muted">por ${c.abertoNome || '—'}</small></p></div>
-        <div><span class="section-label">Fechamento</span><p>${fmtDateTime(c.fechadoEm)}<br><small class="text-muted">por ${c.fechadoNome || '—'}</small></p></div>
+        <div><span class="section-label">Abertura</span><p>${fmtDateTime(c.abertoEm)}<br><small class="text-muted">por ${escapeHtml(c.abertoNome) || '—'}</small></p></div>
+        <div><span class="section-label">Fechamento</span><p>${fmtDateTime(c.fechadoEm)}<br><small class="text-muted">por ${escapeHtml(c.fechadoNome) || '—'}</small></p></div>
       </div>
 
       <hr class="divider">
@@ -606,7 +606,7 @@
               <div class="mov-item">
                 <div class="mov-icon ${m.tipo}">${isEnt ? '⬆️' : '⬇️'}</div>
                 <div class="mov-info">
-                  <div class="mov-desc">${m.descricao || '—'}</div>
+                  <div class="mov-desc">${escapeHtml(m.descricao) || '—'}</div>
                   <div class="mov-meta">${fmtDateTime(m.criadoEm)}</div>
                 </div>
                 <div class="mov-valor ${m.tipo}">${isEnt ? '+' : '−'} ${fmtMoney(m.valor)}</div>
