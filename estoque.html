@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Miraculum — Estoque</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/favico_miraculum.png">
 </head>
 <body style="visibility:hidden">
 
@@ -16,7 +17,11 @@
   <div class="search-bar">
     <input type="text" class="form-control" id="searchInput"
            placeholder="Buscar por nome ou categoria…" autocomplete="off">
-    <button class="btn btn-gold" onclick="abrirModal()">+ Novo Produto</button>
+    <div class="flex gap-1">
+      <button class="btn btn-gold" id="btnNovoProduto" onclick="abrirModal()">+ Novo Produto</button>
+      <button class="btn btn-outline" id="btnImportarXml" onclick="abrirXmlImport()">📄 Importar XML NF-e</button>
+      <a href="categorias.html" class="btn btn-outline">🏷️ Categorias</a>
+    </div>
   </div>
 
   <div class="flex gap-1 flex-wrap mb-2">
@@ -47,19 +52,9 @@
         <label>Categoria</label>
         <select class="form-control" id="categoria">
           <option value="">— Selecione —</option>
-          <option>Terços e Rosários</option>
-          <option>Imagens e Estatuetas</option>
-          <option>Livros e Devocionais</option>
-          <option>Velas e Incensos</option>
-          <option>Medalhas e Escapulários</option>
-          <option>Crucifixos e Cruzes</option>
-          <option>Água Benta e Óleos</option>
-          <option>Artigos para Altar</option>
-          <option>Papelaria Religiosa</option>
-          <option>Outros</option>
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-row" id="custosRow">
         <div class="form-group">
           <label>Preço de Custo (R$) *</label>
           <input type="number" class="form-control" id="precoCusto" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
@@ -69,7 +64,7 @@
           <input type="number" class="form-control" id="precoVenda" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
         </div>
       </div>
-      <div class="form-group">
+      <div class="form-group" id="margemRow">
         <label>Margem de Lucro (calculada)</label>
         <div class="form-control" id="margemDisplay" style="background:var(--bg); cursor:default">Preencha os preços acima</div>
       </div>
@@ -110,6 +105,81 @@
   </div>
 </div>
 
+<input type="file" id="xmlInput" accept=".xml" style="display:none">
+
+<!-- Modal Importação XML NF-e -->
+<div class="modal-backdrop" id="xmlBackdrop" style="display:none" onclick="fecharXmlModalFora(event)">
+  <div class="modal" style="max-width:760px;width:95vw">
+
+    <!-- Step 1: Revisão dos itens -->
+    <div id="xmlStep1">
+      <div class="modal-header">
+        <h2 class="modal-title">📄 Importar XML NF-e</h2>
+        <button class="modal-close" onclick="fecharXmlModal()">✕</button>
+      </div>
+      <p class="text-muted mb-2" id="xmlArquivoNome"></p>
+      <div id="xmlNfeDupBanner" style="display:none;background:#fff8e1;border:1px solid #f59e0b;border-radius:6px;padding:10px;margin-bottom:10px;font-size:.9rem">
+        ⚠️ <strong>NF-e já importada anteriormente.</strong>
+        <span id="xmlNfeDupInfo"></span>
+        Você pode continuar para importar novamente ou cancelar.
+      </div>
+      <div style="overflow-x:auto;overflow-y:auto;max-height:52vh">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" id="xmlCheckAll" onchange="xmlToggleAll(this)"></th>
+              <th>Nome do Produto</th>
+              <th>Categoria</th>
+              <th>Qtd</th>
+              <th>Preço Custo (R$)</th>
+              <th>Preço Venda (R$) *</th>
+            </tr>
+          </thead>
+          <tbody id="xmlTbody"></tbody>
+        </table>
+      </div>
+      <div class="flex gap-1 mt-2">
+        <button class="btn btn-gold flex-1" id="xmlBtnConfirmar" onclick="xmlConfirmar()">Confirmar e Verificar →</button>
+        <button class="btn btn-outline" onclick="fecharXmlModal()">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Confirmação de existentes e novos -->
+    <div id="xmlStep2" style="display:none">
+      <div class="modal-header">
+        <h2 class="modal-title">✅ Confirmar Importação</h2>
+        <button class="modal-close" onclick="fecharXmlModal()">✕</button>
+      </div>
+      <div id="xmlSecExist" style="display:none">
+        <h3 style="margin:12px 0 6px;font-size:1rem">⚠️ Produtos já existentes no estoque</h3>
+        <p class="text-muted mb-2" style="font-size:.875rem">Escolha o que fazer com cada um:</p>
+        <div id="xmlListaExist" style="overflow-y:auto;max-height:28vh"></div>
+      </div>
+      <div id="xmlSecNovos" style="display:none">
+        <h3 style="margin:12px 0 6px;font-size:1rem">🆕 Novos produtos a criar</h3>
+        <p class="text-muted mb-2" style="font-size:.875rem">Confirme ou edite o nome antes de criar:</p>
+        <div id="xmlListaNovos" style="overflow-y:auto;max-height:28vh"></div>
+      </div>
+      <div class="flex gap-1 mt-2">
+        <button class="btn btn-gold flex-1" id="xmlBtnExecutar" onclick="xmlExecutar()">Confirmar Importação</button>
+        <button class="btn btn-outline" onclick="_showXmlStep(1)">← Voltar</button>
+        <button class="btn btn-outline" onclick="fecharXmlModal()">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Resumo final -->
+    <div id="xmlStep3" style="display:none">
+      <div class="modal-header">
+        <h2 class="modal-title">🎉 Importação Concluída</h2>
+        <button class="modal-close" onclick="fecharXmlModal()">✕</button>
+      </div>
+      <div id="xmlResumo" style="margin:16px 0"></div>
+      <button class="btn btn-gold" style="width:100%" onclick="fecharXmlModal()">Fechar</button>
+    </div>
+
+  </div>
+</div>
+
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
@@ -120,12 +190,36 @@
   var produtos    = [];
   var filtroAtivo = 'todos';
   var ajusteId    = null;
+  var isAdmin     = false;
 
   (async function() {
     var auth = await requireAuth('estoque');
+    isAdmin = auth.perfil.perfil === 'admin';
     injectNav('estoque', auth.perfil.perfil);
+    if (!isAdmin) {
+      document.getElementById('btnNovoProduto').style.display  = 'none';
+      document.getElementById('btnImportarXml').style.display  = 'none';
+    }
+    carregarCategorias();
     iniciarListener();
   })();
+
+  async function carregarCategorias() {
+    try {
+      var snap = await db.collection('categorias').orderBy('nome').get();
+      var sel  = document.getElementById('categoria');
+      _xmlCategorias = [];
+      snap.forEach(function(d) {
+        var nome = d.data().nome;
+        var opt  = document.createElement('option');
+        opt.value = opt.textContent = nome;
+        sel.appendChild(opt);
+        _xmlCategorias.push(nome);
+      });
+    } catch (err) {
+      console.warn('Erro ao carregar categorias:', err.message);
+    }
+  }
 
   function iniciarListener() {
     db.collection('produtos').orderBy('nome').onSnapshot(function(snap) {
@@ -171,18 +265,27 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Margem</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead>
+          <thead><tr>
+            <th>Produto</th>
+            <th>Categoria</th>
+            ${isAdmin ? '<th>Custo</th>' : ''}
+            <th>Venda</th>
+            ${isAdmin ? '<th>Margem</th>' : ''}
+            <th>Estoque</th>
+            <th>Status</th>
+            ${isAdmin ? '<th>Ações</th>' : ''}
+          </tr></thead>
           <tbody>
             ${lista.map(function(p) {
               var margem  = p.precoCusto > 0 ? ((p.precoVenda - p.precoCusto) / p.precoCusto * 100).toFixed(1) : 0;
               var critico = (p.quantidade||0) <= (p.estoqueMinimo||0);
               var pct     = p.estoqueMinimo > 0 ? Math.min(100, ((p.quantidade||0) / p.estoqueMinimo) * 50) : 100;
               return `<tr>
-                <td><span class="fw-bold">${p.nome}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
-                <td class="text-muted">${p.categoria||'—'}</td>
-                <td>${fmtMoney(p.precoCusto)}</td>
+                <td><span class="fw-bold">${_xEsc(p.nome)}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
+                <td class="text-muted">${_xEsc(p.categoria||'—')}</td>
+                ${isAdmin ? `<td>${fmtMoney(p.precoCusto)}</td>` : ''}
                 <td class="fw-bold">${fmtMoney(p.precoVenda)}</td>
-                <td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>
+                ${isAdmin ? `<td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>` : ''}
                 <td>
                   <span class="${critico?'text-danger fw-bold':''}">${p.quantidade||0}</span>
                   <span class="text-muted"> / ${p.estoqueMinimo||0}</span>
@@ -191,13 +294,13 @@
                   </div>
                 </td>
                 <td><span class="badge ${critico?'badge-danger':'badge-success'}">${critico?'Crítico':'Normal'}</span></td>
-                <td>
+                ${isAdmin ? `<td>
                   <div class="flex gap-1">
                     <button class="btn btn-sm btn-outline" onclick="editarProduto('${p.id}')" title="Editar">✏️</button>
                     <button class="btn btn-sm btn-outline" onclick="abrirAjuste('${p.id}')" title="Ajustar estoque">📋</button>
-                    <button class="btn btn-sm btn-danger"  onclick="excluirProduto('${p.id}',\`${p.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirProduto('${p.id}')" title="Excluir">🗑️</button>
                   </div>
-                </td>
+                </td>` : ''}
               </tr>`;
             }).join('')}
           </tbody>
@@ -229,7 +332,7 @@
     document.getElementById('precoCusto').value           = p && p.precoCusto != null ? p.precoCusto : '';
     document.getElementById('precoVenda').value           = p && p.precoVenda != null ? p.precoVenda : '';
     document.getElementById('quantidade').value           = p && p.quantidade != null ? p.quantidade : '';
-    document.getElementById('estoqueMinimo').value        = p && p.estoqueMinimo != null ? p.estoqueMinimo : 5;
+    document.getElementById('estoqueMinimo').value        = p && p.estoqueMinimo != null ? p.estoqueMinimo : 1;
     calcMargem();
     document.getElementById('modalBackdrop').style.display = 'flex';
     setTimeout(function() { document.getElementById('nome').focus(); }, 100);
@@ -290,6 +393,259 @@
       await db.collection('produtos').doc(ajusteId).update({ quantidade: novaQtd, atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() });
       fecharAjuste();
     } catch (err) { alert('Erro: ' + err.message); }
+  }
+
+  // ───── Importação XML NF-e ─────
+  var _xmlItens = [], _xmlExistentes = [], _xmlNovos = [], _xmlCategorias = [], _xmlChNFe = '';
+
+  function abrirXmlImport() {
+    var inp = document.getElementById('xmlInput');
+    inp.value = '';
+    inp.click();
+  }
+
+  document.getElementById('xmlInput').addEventListener('change', function(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = async function(ev) {
+      try {
+        var xml  = new DOMParser().parseFromString(ev.target.result, 'text/xml');
+        var dets = Array.from(xml.querySelectorAll('det'));
+        if (!dets.length) { alert('Nenhum item <det> encontrado. Verifique se é um XML de NF-e válido.'); return; }
+        _xmlItens = dets.map(function(det, i) {
+          return {
+            idx:   i,
+            nome:  (det.querySelector('xProd')  || {textContent:''}).textContent.trim(),
+            qtd:   parseFloat((det.querySelector('qCom')   || {textContent:'0'}).textContent) || 0,
+            custo: parseFloat((det.querySelector('vUnCom') || {textContent:'0'}).textContent) || 0
+          };
+        });
+
+        // Extrai chave da NF-e
+        var chNFeEl = xml.querySelector('chNFe');
+        if (chNFeEl) {
+          _xmlChNFe = chNFeEl.textContent.trim();
+        } else {
+          var infNFe = xml.querySelector('infNFe');
+          _xmlChNFe  = infNFe ? (infNFe.getAttribute('Id') || '').replace(/^NFe/, '') : '';
+        }
+
+        document.getElementById('xmlArquivoNome').textContent = file.name + ' — ' + dets.length + ' item(s) encontrado(s)' + (_xmlChNFe ? ' | Chave: ' + _xmlChNFe.slice(0, 9) + '…' : '');
+        document.getElementById('xmlNfeDupBanner').style.display = 'none';
+        _renderXmlTabela();
+        _showXmlStep(1);
+        document.getElementById('xmlBackdrop').style.display = 'flex';
+
+        // Verifica duplicata da NF-e no Firestore (após abrir modal)
+        if (_xmlChNFe) {
+          try {
+            var nfeSnap = await db.collection('nfe_importadas').where('chNFe', '==', _xmlChNFe).get();
+            if (!nfeSnap.empty) {
+              var imp     = nfeSnap.docs[0].data();
+              var dataImp = imp.importadoEm && imp.importadoEm.toDate ? fmtDateTime(imp.importadoEm.toDate()) : '—';
+              document.getElementById('xmlNfeDupInfo').textContent = ' Importada em ' + dataImp + '. ';
+              document.getElementById('xmlNfeDupBanner').style.display = '';
+            }
+          } catch(e) { /* verificação não-crítica */ }
+        }
+      } catch(err) { alert('Erro ao processar XML: ' + err.message); }
+    };
+    reader.readAsText(file, 'UTF-8');
+  });
+
+  function _renderXmlTabela() {
+    document.getElementById('xmlCheckAll').checked = true;
+    var catOpts = '<option value="">— Categoria —</option>'
+      + _xmlCategorias.map(function(c) { return '<option value="' + _xEsc(c) + '">' + _xEsc(c) + '</option>'; }).join('');
+    document.getElementById('xmlTbody').innerHTML = _xmlItens.map(function(it) {
+      return '<tr>'
+        + '<td><input type="checkbox" class="xml-chk" data-idx="' + it.idx + '" checked></td>'
+        + '<td><input type="text" class="form-control" id="xn' + it.idx + '" value="' + _xEsc(it.nome) + '" style="min-width:180px"></td>'
+        + '<td><select class="form-control" id="xcat' + it.idx + '" style="min-width:120px">' + catOpts + '</select></td>'
+        + '<td><input type="number" class="form-control" id="xq' + it.idx + '" value="' + it.qtd + '" min="0" step="0.001" style="width:80px"></td>'
+        + '<td><input type="number" class="form-control" id="xc' + it.idx + '" value="' + it.custo + '" min="0" step="0.01" style="width:100px"></td>'
+        + '<td><input type="number" class="form-control" id="xv' + it.idx + '" placeholder="Obrigatório" min="0" step="0.01" style="width:110px"></td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  function xmlToggleAll(el) {
+    document.querySelectorAll('.xml-chk').forEach(function(c) { c.checked = el.checked; });
+  }
+
+  function _showXmlStep(n) {
+    [1, 2, 3].forEach(function(i) {
+      document.getElementById('xmlStep' + i).style.display = i === n ? '' : 'none';
+    });
+  }
+
+  async function xmlConfirmar() {
+    var selecionados = [], erros = [];
+    _xmlItens.forEach(function(it) {
+      var chk = document.querySelector('.xml-chk[data-idx="' + it.idx + '"]');
+      if (!chk || !chk.checked) return;
+      var nome      = document.getElementById('xn'   + it.idx).value.trim();
+      var categoria = document.getElementById('xcat' + it.idx).value;
+      var qtd       = parseFloat(document.getElementById('xq' + it.idx).value) || 0;
+      var custo     = parseFloat(document.getElementById('xc' + it.idx).value) || 0;
+      var venda     = parseFloat(document.getElementById('xv' + it.idx).value) || 0;
+      if (!nome)      { erros.push('Item ' + (it.idx + 1) + ': nome não pode ser vazio'); return; }
+      if (venda <= 0) { erros.push('"' + nome + '": preço de venda é obrigatório'); return; }
+      selecionados.push({ idx: it.idx, nome: nome, categoria: categoria, qtd: qtd, custo: custo, venda: venda });
+    });
+    if (!selecionados.length) { alert('Selecione ao menos um item para importar.'); return; }
+    if (erros.length) { alert('Corrija antes de continuar:\n• ' + erros.join('\n• ')); return; }
+
+    var btn = document.getElementById('xmlBtnConfirmar');
+    btn.disabled = true; btn.textContent = 'Verificando…';
+    try {
+      var snap = await db.collection('produtos').get();
+      var todos = snap.docs.map(function(d) { return Object.assign({ id: d.id }, d.data()); });
+      _xmlExistentes = [];
+      _xmlNovos      = [];
+      selecionados.forEach(function(it) {
+        var found = todos.find(function(p) { return (p.nome || '').trim().toLowerCase() === it.nome.toLowerCase(); });
+        if (found) _xmlExistentes.push({ item: it, produto: found, acao: 'atualizar' });
+        else       _xmlNovos.push({ item: it, nomeEditado: it.nome });
+      });
+      _renderXmlStep2();
+      _showXmlStep(2);
+    } catch(err) { alert('Erro ao verificar produtos: ' + err.message); }
+    finally { btn.disabled = false; btn.textContent = 'Confirmar e Verificar →'; }
+  }
+
+  function _renderXmlStep2() {
+    var secExist = document.getElementById('xmlSecExist');
+    var secNovos = document.getElementById('xmlSecNovos');
+
+    if (_xmlExistentes.length) {
+      secExist.style.display = '';
+      document.getElementById('xmlListaExist').innerHTML = _xmlExistentes.map(function(ex, i) {
+        var qtdAtual = ex.produto.quantidade || 0;
+        return '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px">'
+          + '<strong>' + _xEsc(ex.produto.nome) + '</strong>'
+          + ' <span class="text-muted">— Estoque atual: ' + qtdAtual + ' → após soma: ' + (qtdAtual + ex.item.qtd) + '</span>'
+          + '<div style="margin-top:8px;display:flex;gap:20px">'
+          + '<label style="cursor:pointer;display:flex;align-items:center;gap:6px">'
+          + '<input type="radio" name="xmlAcao' + i + '" value="atualizar" checked onchange="_xmlSetAcao(' + i + ',\'atualizar\')">'
+          + ' Atualizar estoque (+' + ex.item.qtd + ')'
+          + '</label>'
+          + '<label style="cursor:pointer;display:flex;align-items:center;gap:6px">'
+          + '<input type="radio" name="xmlAcao' + i + '" value="ignorar" onchange="_xmlSetAcao(' + i + ',\'ignorar\')">'
+          + ' Ignorar'
+          + '</label>'
+          + '</div>'
+          + '</div>';
+      }).join('');
+    } else { secExist.style.display = 'none'; }
+
+    if (_xmlNovos.length) {
+      secNovos.style.display = '';
+      var catOpts = '<option value="">— Categoria —</option>'
+        + _xmlCategorias.map(function(c) { return '<option value="' + _xEsc(c) + '">' + _xEsc(c) + '</option>'; }).join('');
+      document.getElementById('xmlListaNovos').innerHTML = _xmlNovos.map(function(nv, i) {
+        var selCat = catOpts.replace('value="' + _xEsc(nv.item.categoria) + '"', 'value="' + _xEsc(nv.item.categoria) + '" selected');
+        return '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px">'
+          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+          + '<input type="text" class="form-control" id="xmlNN' + i + '" value="' + _xEsc(nv.nomeEditado) + '" style="flex:1;min-width:160px" onchange="_xmlNovoNome(' + i + ',this.value)">'
+          + '<select class="form-control" id="xmlNCat' + i + '" style="min-width:120px" onchange="_xmlNovoCat(' + i + ',this.value)">' + selCat + '</select>'
+          + '</div>'
+          + '<div class="text-muted" style="font-size:.82rem;margin-top:4px">'
+          + 'Qtd: ' + nv.item.qtd + ' | Custo: ' + fmtMoney(nv.item.custo) + ' | Venda: ' + fmtMoney(nv.item.venda)
+          + '</div>'
+          + '</div>';
+      }).join('');
+    } else { secNovos.style.display = 'none'; }
+  }
+
+  function _xmlSetAcao(i, acao) { _xmlExistentes[i].acao = acao; }
+  function _xmlNovoNome(i, v)   { _xmlNovos[i].nomeEditado = v.trim(); }
+  function _xmlNovoCat(i, v)    { _xmlNovos[i].item.categoria = v; }
+
+  async function xmlExecutar() {
+    var btn = document.getElementById('xmlBtnExecutar');
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    var criados = 0, atualizados = 0, ignorados = 0, erros = [];
+    try {
+      for (var ei = 0; ei < _xmlExistentes.length; ei++) {
+        var ex = _xmlExistentes[ei];
+        if (ex.acao === 'ignorar') { ignorados++; continue; }
+        try {
+          await db.collection('produtos').doc(ex.produto.id).update({
+            quantidade:   (ex.produto.quantidade || 0) + Math.round(ex.item.qtd),
+            atualizadoEm: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          atualizados++;
+        } catch(err) { erros.push('Erro ao atualizar "' + ex.produto.nome + '": ' + err.message); }
+      }
+      for (var ni = 0; ni < _xmlNovos.length; ni++) {
+        var nv    = _xmlNovos[ni];
+        var nomeEl = document.getElementById('xmlNN' + ni);
+        var nome  = nomeEl ? nomeEl.value.trim() : nv.nomeEditado;
+        if (!nome) { erros.push('Nome vazio — produto ignorado.'); ignorados++; continue; }
+        try {
+          var catEl = document.getElementById('xmlNCat' + ni);
+          var cat   = catEl ? catEl.value : nv.item.categoria || '';
+          var custo = nv.item.custo, venda = nv.item.venda;
+          await db.collection('produtos').add({
+            nome:          nome,
+            categoria:     cat,
+            precoCusto:    custo,
+            precoVenda:    venda,
+            margemLucro:   custo > 0 ? ((venda - custo) / custo * 100) : 0,
+            quantidade:    Math.round(nv.item.qtd),
+            estoqueMinimo: 1,
+            criadoEm:      firebase.firestore.FieldValue.serverTimestamp(),
+            atualizadoEm:  firebase.firestore.FieldValue.serverTimestamp()
+          });
+          criados++;
+        } catch(err) { erros.push('Erro ao criar "' + nome + '": ' + err.message); }
+      }
+
+      // Registra NF-e como importada para evitar duplicação futura
+      if (_xmlChNFe) {
+        try {
+          await db.collection('nfe_importadas').add({
+            chNFe:       _xmlChNFe,
+            importadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+            criados:     criados,
+            atualizados: atualizados,
+            ignorados:   ignorados
+          });
+        } catch(e) { /* não-crítico */ }
+      }
+
+      var html = '<ul style="list-style:none;padding:0;line-height:2">'
+        + '<li>✅ ' + criados     + ' produto(s) criado(s)</li>'
+        + '<li>🔄 ' + atualizados + ' estoque(s) atualizado(s)</li>'
+        + '<li>⏭️ ' + ignorados   + ' item(s) ignorado(s)</li>'
+        + '</ul>';
+      if (erros.length) {
+        html += '<div style="background:#fff0f0;border:1px solid var(--danger,#dc3545);border-radius:6px;padding:10px;margin-top:8px">'
+          + '<strong>Erros encontrados:</strong>'
+          + '<ul style="margin:6px 0 0 16px">'
+          + erros.map(function(er) { return '<li>' + _xEsc(er) + '</li>'; }).join('')
+          + '</ul></div>';
+      }
+      document.getElementById('xmlResumo').innerHTML = html;
+      _showXmlStep(3);
+    } catch(err) {
+      alert('Erro inesperado: ' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Confirmar Importação';
+    }
+  }
+
+  function fecharXmlModal() {
+    document.getElementById('xmlBackdrop').style.display = 'none';
+    _xmlItens = []; _xmlExistentes = []; _xmlNovos = []; _xmlChNFe = '';
+  }
+  function fecharXmlModalFora(e) {
+    if (e.target === document.getElementById('xmlBackdrop')) fecharXmlModal();
+  }
+  function _xEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 </script>
 </body>

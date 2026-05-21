@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Miraculum — Caixa</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/favico_miraculum.png">
 </head>
 <body style="visibility:hidden">
 
@@ -245,8 +246,8 @@
     document.getElementById('caixaFechado').style.display = 'none';
 
     document.getElementById('caixaInfoAberto').innerHTML =
-      `Aberto em ${fmtDateTime(caixaAtual.abertoEm)} por <strong>${caixaAtual.abertoNome || '—'}</strong>` +
-      (caixaAtual.obs ? ` &nbsp;·&nbsp; ${caixaAtual.obs}` : '');
+      `Aberto em ${fmtDateTime(caixaAtual.abertoEm)} por <strong>${escapeHtml(caixaAtual.abertoNome) || '—'}</strong>` +
+      (caixaAtual.obs ? ` &nbsp;·&nbsp; ${escapeHtml(caixaAtual.obs)}` : '');
 
     document.getElementById('sValorInicial').textContent = fmtMoney(caixaAtual.valorInicial);
 
@@ -302,10 +303,10 @@
         <div class="mov-item">
           <div class="mov-icon ${m.tipo}">${icone}</div>
           <div class="mov-info">
-            <div class="mov-desc">${m.descricao || '—'}</div>
+            <div class="mov-desc">${escapeHtml(m.descricao) || '—'}</div>
             <div class="mov-meta">
               ${origemLabel} &nbsp;·&nbsp; ${fmtDateTime(m.criadoEm)}
-              &nbsp;·&nbsp; ${m.registradoNome || '—'}
+              &nbsp;·&nbsp; ${escapeHtml(m.registradoNome) || '—'}
             </div>
           </div>
           <div class="mov-valor ${m.tipo}">
@@ -316,36 +317,41 @@
   }
 
   // ── Abrir caixa ─────────────────────────────────────────────
+  // Usa transação com documento sentinela (config/caixaAtivo) para garantir
+  // abertura atômica — dois cliques simultâneos não criam dois caixas abertos.
   async function abrirCaixa() {
     var valorInput = parseFloat(document.getElementById('valorInicialInput').value) || 0;
     var obs        = document.getElementById('obsAbertura').value.trim();
 
     if (valorInput < 0) { alert('Informe um valor inicial válido (≥ 0).'); return; }
 
-    // Verifica dupla abertura (concorrência)
-    var check = await db.collection('caixas').where('status', '==', 'aberto').limit(1).get();
-    if (!check.empty) {
-      alert('Já existe um caixa aberto. Atualize a página.');
-      verificarCaixa();
-      return;
-    }
+    var sentinelRef = db.collection('config').doc('caixaAtivo');
+    var caixaRef    = db.collection('caixas').doc();
 
     try {
-      var doc = await db.collection('caixas').add({
-        status:      'aberto',
-        valorInicial: valorInput,
-        obs:          obs,
-        abertoPor:   authUsuario.uid,
-        abertoNome:  authPerfil.nome || authPerfil.email,
-        abertoEm:    firebase.firestore.FieldValue.serverTimestamp(),
-        fechadoEm:   null,
-        fechadoPor:  null,
-        fechadoNome: null,
-        valorContado: null,
-        diferenca:    null
+      await db.runTransaction(async function(t) {
+        var sentinel = await t.get(sentinelRef);
+        if (sentinel.exists && sentinel.data().ativo === true) {
+          throw new Error('Já existe um caixa aberto. Atualize a página.');
+        }
+
+        t.set(caixaRef, {
+          status:       'aberto',
+          valorInicial: valorInput,
+          obs:          obs,
+          abertoPor:    authUsuario.uid,
+          abertoNome:   authPerfil.nome || authPerfil.email,
+          abertoEm:     firebase.firestore.FieldValue.serverTimestamp(),
+          fechadoEm:    null,
+          fechadoPor:   null,
+          fechadoNome:  null,
+          valorContado: null,
+          diferenca:    null
+        });
+        t.set(sentinelRef, { ativo: true, caixaId: caixaRef.id });
       });
 
-      caixaAtual = { id: doc.id, status: 'aberto', valorInicial: valorInput, obs };
+      caixaAtual = { id: caixaRef.id, status: 'aberto', valorInicial: valorInput, obs };
       verificarCaixa();
     } catch (err) {
       alert('Erro ao abrir caixa: ' + err.message);
@@ -460,7 +466,9 @@
     btn.textContent = 'Fechando…';
 
     try {
-      await db.collection('caixas').doc(caixaAtual.id).update({
+      // Atualiza o caixa e libera o sentinela em lote atômico
+      var closeBatch = db.batch();
+      closeBatch.update(db.collection('caixas').doc(caixaAtual.id), {
         status:       'fechado',
         fechadoEm:    firebase.firestore.FieldValue.serverTimestamp(),
         fechadoPor:   authUsuario.uid,
@@ -474,6 +482,8 @@
           saldoEsperado: saldoEsp
         }
       });
+      closeBatch.set(db.collection('config').doc('caixaAtivo'), { ativo: false, caixaId: null });
+      await closeBatch.commit();
 
       if (unsubMovimentos) { unsubMovimentos(); unsubMovimentos = null; }
       caixaAtual = null;
@@ -572,8 +582,8 @@
 
     document.getElementById('detalheHistConteudo').innerHTML = `
       <div class="form-row mb-2">
-        <div><span class="section-label">Abertura</span><p>${fmtDateTime(c.abertoEm)}<br><small class="text-muted">por ${c.abertoNome || '—'}</small></p></div>
-        <div><span class="section-label">Fechamento</span><p>${fmtDateTime(c.fechadoEm)}<br><small class="text-muted">por ${c.fechadoNome || '—'}</small></p></div>
+        <div><span class="section-label">Abertura</span><p>${fmtDateTime(c.abertoEm)}<br><small class="text-muted">por ${escapeHtml(c.abertoNome) || '—'}</small></p></div>
+        <div><span class="section-label">Fechamento</span><p>${fmtDateTime(c.fechadoEm)}<br><small class="text-muted">por ${escapeHtml(c.fechadoNome) || '—'}</small></p></div>
       </div>
 
       <hr class="divider">
@@ -596,7 +606,7 @@
               <div class="mov-item">
                 <div class="mov-icon ${m.tipo}">${isEnt ? '⬆️' : '⬇️'}</div>
                 <div class="mov-info">
-                  <div class="mov-desc">${m.descricao || '—'}</div>
+                  <div class="mov-desc">${escapeHtml(m.descricao) || '—'}</div>
                   <div class="mov-meta">${fmtDateTime(m.criadoEm)}</div>
                 </div>
                 <div class="mov-valor ${m.tipo}">${isEnt ? '+' : '−'} ${fmtMoney(m.valor)}</div>

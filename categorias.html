@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Categorias</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/favico_miraculum.png">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">🏷️ Categorias de Produtos</h1>
+
+  <div class="search-bar">
+    <input type="text" class="form-control" id="searchInput"
+           placeholder="Buscar categoria…" autocomplete="off">
+    <button class="btn btn-gold" onclick="abrirModal()">+ Nova Categoria</button>
+  </div>
+
+  <div class="card">
+    <div id="categoriasList"><div class="loading">Carregando</div></div>
+  </div>
+</main>
+
+<!-- Modal Categoria -->
+<div class="modal-backdrop" id="modalBackdrop" style="display:none" onclick="fecharModalFora(event)">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalTitulo">Nova Categoria</h2>
+      <button class="modal-close" onclick="fecharModal()">✕</button>
+    </div>
+    <form id="categoriaForm" onsubmit="salvarCategoria(event)" autocomplete="off">
+      <input type="hidden" id="categoriaId">
+      <div class="form-group">
+        <label for="nomeCategoria">Nome da Categoria *</label>
+        <input type="text" class="form-control" id="nomeCategoria" required
+               placeholder="Ex: Terços e Rosários" maxlength="80">
+      </div>
+      <div id="formAlerta"></div>
+      <div class="flex gap-1 mt-2">
+        <button type="submit" class="btn btn-gold flex-1" id="btnSalvar">Salvar</button>
+        <button type="button" class="btn btn-outline" onclick="fecharModal()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  var categorias = [];
+
+  (async function() {
+    var auth = await requireAuth('categorias');
+    injectNav('categorias', auth.perfil.perfil);
+    iniciarListener();
+  })();
+
+  function iniciarListener() {
+    db.collection('categorias').orderBy('nome').onSnapshot(function(snap) {
+      categorias = snap.docs.map(function(d) { return { id: d.id, ...d.data() }; });
+      renderizar();
+    }, function(err) {
+      document.getElementById('categoriasList').innerHTML =
+        `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    });
+  }
+
+  function renderizar() {
+    var busca = document.getElementById('searchInput').value.toLowerCase();
+    var lista = categorias.filter(function(c) {
+      return !busca || c.nome.toLowerCase().includes(busca);
+    });
+
+    var el = document.getElementById('categoriasList');
+
+    if (categorias.length === 0) {
+      el.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">🏷️</div>
+          <p>Nenhuma categoria cadastrada.</p>
+          <button class="btn btn-gold" onclick="abrirModal()">Criar primeira categoria</button>
+        </div>`;
+      return;
+    }
+
+    if (lista.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><p>Nenhuma categoria encontrada.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="flex-between mb-2">
+        <span class="text-muted fs-sm">${lista.length} categoria(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nome</th><th>Criada em</th><th>Ações</th></tr></thead>
+          <tbody>
+            ${lista.map(function(c) {
+              var data = c.criadoEm
+                ? c.criadoEm.toDate().toLocaleDateString('pt-BR')
+                : '—';
+              return `<tr>
+                <td class="fw-bold">${escapeHtml(c.nome)}</td>
+                <td class="text-muted">${data}</td>
+                <td>
+                  <div class="flex gap-1">
+                    <button class="btn btn-sm btn-outline" onclick="editarCategoria('${c.id}')" title="Editar">✏️</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirCategoria('${c.id}')" title="Excluir">🗑️</button>
+                  </div>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  document.getElementById('searchInput').addEventListener('input', renderizar);
+
+  function abrirModal(c) {
+    c = c || null;
+    document.getElementById('modalTitulo').textContent   = c ? 'Editar Categoria' : 'Nova Categoria';
+    document.getElementById('categoriaId').value         = c ? c.id : '';
+    document.getElementById('nomeCategoria').value       = c ? c.nome : '';
+    document.getElementById('formAlerta').innerHTML      = '';
+    document.getElementById('modalBackdrop').style.display = 'flex';
+    setTimeout(function() { document.getElementById('nomeCategoria').focus(); }, 100);
+  }
+
+  function fecharModal() { document.getElementById('modalBackdrop').style.display = 'none'; }
+  function fecharModalFora(e) { if (e.target === document.getElementById('modalBackdrop')) fecharModal(); }
+  function editarCategoria(id) { var c = categorias.find(function(x) { return x.id === id; }); if (c) abrirModal(c); }
+
+  async function salvarCategoria(event) {
+    event.preventDefault();
+    var btn  = document.getElementById('btnSalvar');
+    var id   = document.getElementById('categoriaId').value;
+    var nome = document.getElementById('nomeCategoria').value.trim();
+    var alerta = document.getElementById('formAlerta');
+
+    var duplicada = categorias.find(function(c) {
+      return c.nome.toLowerCase() === nome.toLowerCase() && c.id !== id;
+    });
+    if (duplicada) {
+      alerta.innerHTML = `<div class="alert alert-danger">Já existe uma categoria com esse nome.</div>`;
+      return;
+    }
+
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    alerta.innerHTML = '';
+    try {
+      if (id) {
+        await db.collection('categorias').doc(id).update({ nome: nome });
+      } else {
+        await db.collection('categorias').add({
+          nome: nome,
+          criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+      fecharModal();
+    } catch (err) {
+      alerta.innerHTML = `<div class="alert alert-danger">Erro: ${err.message}</div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Salvar';
+    }
+  }
+
+  async function excluirCategoria(id) {
+    var cat = categorias.find(function(x) { return x.id === id; });
+    var nome = cat ? cat.nome : id;
+    if (!confirm('Excluir a categoria "' + nome + '"?\n\nProdutos cadastrados com essa categoria não serão afetados.')) return;
+    try { await db.collection('categorias').doc(id).delete(); }
+    catch (err) { alert('Erro: ' + err.message); }
+  }
+</script>
+</body>
+</html>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Miraculum — Clientes</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/favico_miraculum.png">
 </head>
 <body style="visibility:hidden">
 
@@ -81,9 +82,11 @@
 <script src="js/nav.js"></script>
 <script>
   var clientes = [];
+  var isAdmin  = false;
 
   (async function() {
     var auth = await requireAuth('clientes');
+    isAdmin = auth.perfil.perfil === 'admin';
     injectNav('clientes', auth.perfil.perfil);
     iniciarListener();
   })();
@@ -126,15 +129,15 @@
           <tbody>
             ${lista.map(function(c) { return `
               <tr>
-                <td class="fw-bold">${c.nome}</td>
-                <td>${c.telefone ? `<a href="tel:${c.telefone}" style="color:var(--primary)">${c.telefone}</a>` : '<span class="text-muted">—</span>'}</td>
-                <td>${c.email    ? `<a href="mailto:${c.email}" style="color:var(--primary)">${c.email}</a>` : '<span class="text-muted">—</span>'}</td>
-                <td class="text-muted">${c.observacoes ? c.observacoes.substring(0,40)+(c.observacoes.length>40?'…':'') : '—'}</td>
+                <td class="fw-bold">${escapeHtml(c.nome)}</td>
+                <td>${c.telefone ? `<a href="tel:${escapeHtml(c.telefone)}" style="color:var(--primary)">${escapeHtml(c.telefone)}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td>${c.email    ? `<a href="mailto:${escapeHtml(c.email)}" style="color:var(--primary)">${escapeHtml(c.email)}</a>` : '<span class="text-muted">—</span>'}</td>
+                <td class="text-muted">${c.observacoes ? escapeHtml(c.observacoes.substring(0,40))+(c.observacoes.length>40?'…':'') : '—'}</td>
                 <td>
                   <div class="flex gap-1">
                     <button class="btn btn-sm btn-outline" onclick="verDetalhes('${c.id}')" title="Detalhes">👁️</button>
                     <button class="btn btn-sm btn-outline" onclick="editarCliente('${c.id}')" title="Editar">✏️</button>
-                    <button class="btn btn-sm btn-danger"  onclick="excluirCliente('${c.id}',\`${c.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                    ${isAdmin ? `<button class="btn btn-sm btn-danger" onclick="excluirCliente('${c.id}')" title="Excluir">🗑️</button>` : ''}
                   </div>
                 </td>
               </tr>`; }).join('')}
@@ -161,7 +164,9 @@
   function fecharModalFora(e) { if (e.target === document.getElementById('modalBackdrop')) fecharModal(); }
   function editarCliente(id) { var c = clientes.find(function(x){ return x.id===id; }); if (c) abrirModal(c); }
 
-  async function excluirCliente(id, nome) {
+  async function excluirCliente(id) {
+    var c = clientes.find(function(x) { return x.id === id; });
+    var nome = c ? c.nome : id;
     if (!confirm('Excluir "' + nome + '"?\nO histórico de vendas não será removido.')) return;
     try { await db.collection('clientes').doc(id).delete(); }
     catch (err) { alert('Erro: ' + err.message); }
@@ -191,16 +196,18 @@
     var c = clientes.find(function(x){ return x.id===id; });
     if (!c) return;
     document.getElementById('detalhesNome').textContent = c.nome;
-    var snap = await db.collection('vendas').where('clienteId','==',id).where('status','==','concluida').get();
+    var qVendas = db.collection('vendas').where('clienteId','==',id).where('status','==','concluida');
+    if (!isAdmin) qVendas = qVendas.where('registradoPor','==',authUsuario.uid);
+    var snap = await qVendas.get();
     var totalCompras = 0, qtdCompras = 0;
     snap.forEach(function(d){ totalCompras += d.data().totalBruto||0; qtdCompras++; });
     document.getElementById('detalhesConteudo').innerHTML = `
       <div class="form-group">
         <span class="section-label">Contato</span>
-        <p><strong>Telefone:</strong> ${c.telefone||'—'}</p>
-        <p><strong>E-mail:</strong> ${c.email||'—'}</p>
+        <p><strong>Telefone:</strong> ${escapeHtml(c.telefone)||'—'}</p>
+        <p><strong>E-mail:</strong> ${escapeHtml(c.email)||'—'}</p>
       </div>
-      ${c.observacoes ? `<div class="form-group"><span class="section-label">Observações</span><p>${c.observacoes}</p></div>` : ''}
+      ${c.observacoes ? `<div class="form-group"><span class="section-label">Observações</span><p>${escapeHtml(c.observacoes)}</p></div>` : ''}
       <div class="form-group">
         <span class="section-label">Histórico</span>
         <div class="stats-grid" style="grid-template-columns:1fr 1fr">

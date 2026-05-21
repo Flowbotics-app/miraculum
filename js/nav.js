@@ -6,10 +6,11 @@ var NAV_LINKS = [
   { page: 'index',      icon: '📊', label: 'Dashboard',   perfis: ['admin'] },
   { page: 'vendas',     icon: '🛒', label: 'Nova Venda',  perfis: ['admin', 'vendedor'] },
   { page: 'estoque',    icon: '📦', label: 'Estoque',     perfis: ['admin', 'vendedor'] },
-  { page: 'clientes',   icon: '👥', label: 'Clientes',    perfis: ['admin'] },
-  { page: 'historico',  icon: '📋', label: 'Histórico',   perfis: ['admin'] },
+  { page: 'clientes',   icon: '👥', label: 'Clientes',    perfis: ['admin', 'vendedor'] },
+  { page: 'historico',  icon: '📋', label: 'Histórico',   perfis: ['admin', 'vendedor'] },
   { page: 'relatorios', icon: '📈', label: 'Relatórios',  perfis: ['admin'] },
-  { page: 'caixa',      icon: '💰', label: 'Caixa',       perfis: ['admin'] }
+  { page: 'caixa',      icon: '💰', label: 'Caixa',       perfis: ['admin'] },
+  { page: 'perfil',     icon: '⚙',  label: 'Meu Perfil',  perfis: ['admin', 'vendedor'] }
 ];
 
 /**
@@ -37,8 +38,7 @@ function injectNav(currentPage, perfil) {
     <nav class="nav" role="navigation" aria-label="Menu principal">
       <div class="nav-header">
         <a href="${homeUrl}" class="nav-brand">
-          ✝ Miraculum
-          <small>Artigos Religiosos</small>
+          <img src="img/logo_miraculum.png" alt="Miraculum" class="nav-logo-img">
         </a>
         <button class="nav-toggle" id="navToggle" onclick="toggleNav()"
                 aria-label="Abrir menu" aria-expanded="false">&#9776;</button>
@@ -56,7 +56,7 @@ function injectNav(currentPage, perfil) {
           <div class="nav-user-info">
             <span style="font-size:1.1rem">👤</span>
             <div style="min-width:0">
-              <span class="nav-user-name">${nomeExib}</span>
+              <span class="nav-user-name">${escapeHtml(nomeExib)}</span>
               ${badgePerfil}
             </div>
           </div>

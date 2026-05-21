@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miraculum — Meu Perfil</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/favico_miraculum.png">
+</head>
+<body style="visibility:hidden">
+
+<div id="nav-container"></div>
+
+<main class="main">
+  <h1 class="page-title">👤 Meu Perfil</h1>
+
+  <!-- Informações Pessoais -->
+  <div class="card">
+    <div class="card-title">Informações Pessoais</div>
+    <div class="form-group">
+      <label>Nome</label>
+      <input type="text" class="form-control" id="nomeDisplay" disabled>
+    </div>
+    <div class="form-group">
+      <label>E-mail</label>
+      <input type="email" class="form-control" id="emailDisplay" disabled>
+    </div>
+    <div class="form-group">
+      <label>Perfil</label>
+      <input type="text" class="form-control" id="perfilDisplay" disabled>
+    </div>
+  </div>
+
+  <!-- Alterar Senha -->
+  <div class="card">
+    <div class="card-title">Alterar Senha</div>
+    <form id="alterarSenhaForm" onsubmit="handleAlterarSenha(event)">
+      <div class="form-group">
+        <label for="senhaAtual">Senha Atual *</label>
+        <input type="password" class="form-control" id="senhaAtual" required autocomplete="current-password">
+      </div>
+      <div class="form-group">
+        <label for="novaSenha">Nova Senha *</label>
+        <input type="password" class="form-control" id="novaSenha" required autocomplete="new-password" minlength="6">
+        <small class="text-muted">Mínimo de 6 caracteres</small>
+      </div>
+      <div class="form-group">
+        <label for="confirmarSenha">Confirmar Nova Senha *</label>
+        <input type="password" class="form-control" id="confirmarSenha" required autocomplete="new-password" minlength="6">
+      </div>
+      <div id="mensagemAlerta"></div>
+      <div class="flex gap-1">
+        <button type="submit" class="btn btn-primary">Atualizar Senha</button>
+        <button type="button" class="btn btn-outline" onclick="limparFormulario()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  (async function() {
+    const auth = await requireAuth('perfil');
+    injectNav('perfil', auth.perfil.perfil);
+    carregarPerfil(auth);
+  })();
+
+  function carregarPerfil(auth) {
+    document.getElementById('nomeDisplay').value = auth.perfil.nome || auth.user.email;
+    document.getElementById('emailDisplay').value = auth.user.email;
+    const perfilTexto = auth.perfil.perfil === 'admin' ? '⚙ Administrador' : '🏪 Vendedor';
+    document.getElementById('perfilDisplay').value = perfilTexto;
+  }
+
+  async function handleAlterarSenha(event) {
+    event.preventDefault();
+    const senhaAtual = document.getElementById('senhaAtual').value;
+    const novaSenha = document.getElementById('novaSenha').value;
+    const confirmarSenha = document.getElementById('confirmarSenha').value;
+    const mensagem = document.getElementById('mensagemAlerta');
+
+    mensagem.innerHTML = '';
+
+    if (novaSenha !== confirmarSenha) {
+      exibirMensagem('As novas senhas não coincidem!', 'danger', mensagem);
+      return;
+    }
+
+    if (novaSenha.length < 6) {
+      exibirMensagem('A nova senha deve ter no mínimo 6 caracteres!', 'danger', mensagem);
+      return;
+    }
+
+    try {
+      const user = firebase.auth().currentUser;
+      if (!user) {
+        exibirMensagem('Usuário não autenticado!', 'danger', mensagem);
+        return;
+      }
+
+      const credential = firebase.auth.EmailAuthProvider.credential(user.email, senhaAtual);
+
+      await user.reauthenticateWithCredential(credential);
+
+      await user.updatePassword(novaSenha);
+
+      exibirMensagem('Senha alterada com sucesso!', 'success', mensagem);
+      limparFormulario();
+    } catch (err) {
+      let textoErro = 'Erro ao alterar senha';
+      if (err.code === 'auth/wrong-password') {
+        textoErro = 'Senha atual incorreta!';
+      } else if (err.code === 'auth/weak-password') {
+        textoErro = 'A nova senha é muito fraca!';
+      } else if (err.code === 'auth/requires-recent-login') {
+        textoErro = 'Por segurança, faça login novamente antes de alterar a senha!';
+      }
+      exibirMensagem(textoErro, 'danger', mensagem);
+      console.error('Erro ao alterar senha:', err);
+    }
+  }
+
+  function exibirMensagem(texto, tipo, elemento) {
+    const classe = tipo === 'success' ? 'alert alert-success' : 'alert alert-danger';
+    elemento.innerHTML = `<div class="${classe}">${texto}</div>`;
+  }
+
+  function limparFormulario() {
+    document.getElementById('alterarSenhaForm').reset();
+    document.getElementById('mensagemAlerta').innerHTML = '';
+  }
+</script>
+</body>
+</html>
