@@ -101,9 +101,11 @@
 <script src="js/nav.js"></script>
 <script>
   var vendasCache = {};
+  var isAdmin     = false;
 
   (async function() {
     var auth = await requireAuth('historico');
+    isAdmin = auth.perfil.perfil === 'admin';
     injectNav('historico', auth.perfil.perfil);
 
     // Filtro padrão: últimos 30 dias
@@ -131,6 +133,7 @@
 
     try {
       var query = db.collection('vendas').orderBy('criadoEm', 'desc');
+      if (!isAdmin) query = query.where('registradoPor', '==', authUsuario.uid);
       if (inicio) query = query.where('criadoEm', '>=', firebase.firestore.Timestamp.fromDate(new Date(inicio + 'T00:00:00')));
       if (fim)    query = query.where('criadoEm', '<=', firebase.firestore.Timestamp.fromDate(new Date(fim   + 'T23:59:59')));
       if (status) query = query.where('status', '==', status);
@@ -189,7 +192,7 @@
                     <div class="flex gap-1">
                       <button class="btn btn-sm btn-outline" onclick="verDetalhes('${v.id}')" title="Detalhes">📄</button>
                       <button class="btn btn-sm btn-outline" onclick="verRecibo('${v.id}')" title="Recibo">🧾</button>
-                      ${v.status==='concluida' ? `<button class="btn btn-sm btn-danger" onclick="cancelarVenda('${v.id}')" title="Cancelar">✕</button>` : ''}
+                      ${isAdmin && v.status==='concluida' ? `<button class="btn btn-sm btn-danger" onclick="cancelarVenda('${v.id}')" title="Cancelar">✕</button>` : ''}
                     </div>
                   </td>
                 </tr>`; }).join('')}
@@ -299,9 +302,9 @@
       <span class="section-label">Itens</span>
       <div class="table-wrap mb-2">
         <table>
-          <thead><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Subtotal</th><th>Lucro</th></tr></thead>
+          <thead><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Subtotal</th>${isAdmin ? '<th>Lucro</th>' : ''}</tr></thead>
           <tbody>
-            ${itens.map(function(i){ return `<tr><td>${escapeHtml(i.nome)}</td><td class="text-center">${i.quantidade}</td><td>${fmtMoney(i.precoVenda)}</td><td class="fw-bold">${fmtMoney(i.subtotal)}</td><td class="text-success">${fmtMoney(i.lucro)}</td></tr>`; }).join('')}
+            ${itens.map(function(i){ return `<tr><td>${escapeHtml(i.nome)}</td><td class="text-center">${i.quantidade}</td><td>${fmtMoney(i.precoVenda)}</td><td class="fw-bold">${fmtMoney(i.subtotal)}</td>${isAdmin ? `<td class="text-success">${fmtMoney(i.lucro)}</td>` : ''}</tr>`; }).join('')}
           </tbody>
         </table>
       </div>
@@ -309,8 +312,8 @@
       <div class="totais-row"><span class="text-muted">Subtotal bruto</span><span class="fw-bold">${fmtMoney(v.totalBruto)}</span></div>
       ${v.desconto > 0 ? `<div class="totais-row"><span class="text-danger">Desconto (${v.desconto}%)</span><span class="text-danger fw-bold">− ${fmtMoney(v.valorDesconto)}</span></div>` : ''}
       ${v.desconto > 0 ? `<div class="totais-row"><span class="text-muted">Total cobrado</span><span class="fw-bold">${fmtMoney(v.totalFinal)}</span></div>` : ''}
-      <div class="totais-row"><span class="text-muted">Custo total</span><span>${fmtMoney(v.totalCusto)}</span></div>
-      <div class="totais-row"><span class="text-success">Lucro líquido</span><span class="text-success fw-bold">${fmtMoney(v.totalLucro)}</span></div>`;
+      ${isAdmin ? `<div class="totais-row"><span class="text-muted">Custo total</span><span>${fmtMoney(v.totalCusto)}</span></div>` : ''}
+      ${isAdmin ? `<div class="totais-row"><span class="text-success">Lucro líquido</span><span class="text-success fw-bold">${fmtMoney(v.totalLucro)}</span></div>` : ''}`;
     document.getElementById('detalhesModal').style.display = 'flex';
   }
 

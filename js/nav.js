@@ -6,8 +6,8 @@ var NAV_LINKS = [
   { page: 'index',      icon: '📊', label: 'Dashboard',   perfis: ['admin'] },
   { page: 'vendas',     icon: '🛒', label: 'Nova Venda',  perfis: ['admin', 'vendedor'] },
   { page: 'estoque',    icon: '📦', label: 'Estoque',     perfis: ['admin', 'vendedor'] },
-  { page: 'clientes',   icon: '👥', label: 'Clientes',    perfis: ['admin'] },
-  { page: 'historico',  icon: '📋', label: 'Histórico',   perfis: ['admin'] },
+  { page: 'clientes',   icon: '👥', label: 'Clientes',    perfis: ['admin', 'vendedor'] },
+  { page: 'historico',  icon: '📋', label: 'Histórico',   perfis: ['admin', 'vendedor'] },
   { page: 'relatorios', icon: '📈', label: 'Relatórios',  perfis: ['admin'] },
   { page: 'caixa',      icon: '💰', label: 'Caixa',       perfis: ['admin'] },
   { page: 'perfil',     icon: '⚙',  label: 'Meu Perfil',  perfis: ['admin', 'vendedor'] }

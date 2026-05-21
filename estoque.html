@@ -18,8 +18,8 @@
     <input type="text" class="form-control" id="searchInput"
            placeholder="Buscar por nome ou categoria…" autocomplete="off">
     <div class="flex gap-1">
-      <button class="btn btn-gold" onclick="abrirModal()">+ Novo Produto</button>
-      <button class="btn btn-outline" onclick="abrirXmlImport()">📄 Importar XML NF-e</button>
+      <button class="btn btn-gold" id="btnNovoProduto" onclick="abrirModal()">+ Novo Produto</button>
+      <button class="btn btn-outline" id="btnImportarXml" onclick="abrirXmlImport()">📄 Importar XML NF-e</button>
       <a href="categorias.html" class="btn btn-outline">🏷️ Categorias</a>
     </div>
   </div>
@@ -54,7 +54,7 @@
           <option value="">— Selecione —</option>
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-row" id="custosRow">
         <div class="form-group">
           <label>Preço de Custo (R$) *</label>
           <input type="number" class="form-control" id="precoCusto" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
@@ -64,7 +64,7 @@
           <input type="number" class="form-control" id="precoVenda" step="0.01" min="0" required placeholder="0,00" oninput="calcMargem()">
         </div>
       </div>
-      <div class="form-group">
+      <div class="form-group" id="margemRow">
         <label>Margem de Lucro (calculada)</label>
         <div class="form-control" id="margemDisplay" style="background:var(--bg); cursor:default">Preencha os preços acima</div>
       </div>
@@ -190,10 +190,16 @@
   var produtos    = [];
   var filtroAtivo = 'todos';
   var ajusteId    = null;
+  var isAdmin     = false;
 
   (async function() {
     var auth = await requireAuth('estoque');
+    isAdmin = auth.perfil.perfil === 'admin';
     injectNav('estoque', auth.perfil.perfil);
+    if (!isAdmin) {
+      document.getElementById('btnNovoProduto').style.display  = 'none';
+      document.getElementById('btnImportarXml').style.display  = 'none';
+    }
     carregarCategorias();
     iniciarListener();
   })();
@@ -259,7 +265,16 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Margem</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead>
+          <thead><tr>
+            <th>Produto</th>
+            <th>Categoria</th>
+            ${isAdmin ? '<th>Custo</th>' : ''}
+            <th>Venda</th>
+            ${isAdmin ? '<th>Margem</th>' : ''}
+            <th>Estoque</th>
+            <th>Status</th>
+            ${isAdmin ? '<th>Ações</th>' : ''}
+          </tr></thead>
           <tbody>
             ${lista.map(function(p) {
               var margem  = p.precoCusto > 0 ? ((p.precoVenda - p.precoCusto) / p.precoCusto * 100).toFixed(1) : 0;
@@ -268,9 +283,9 @@
               return `<tr>
                 <td><span class="fw-bold">${_xEsc(p.nome)}</span>${critico ? '<br><small class="text-danger">⚠ abaixo do mínimo</small>' : ''}</td>
                 <td class="text-muted">${_xEsc(p.categoria||'—')}</td>
-                <td>${fmtMoney(p.precoCusto)}</td>
+                ${isAdmin ? `<td>${fmtMoney(p.precoCusto)}</td>` : ''}
                 <td class="fw-bold">${fmtMoney(p.precoVenda)}</td>
-                <td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>
+                ${isAdmin ? `<td class="${Number(margem)>=0?'text-success':'text-danger'} fw-bold">${margem}%</td>` : ''}
                 <td>
                   <span class="${critico?'text-danger fw-bold':''}">${p.quantidade||0}</span>
                   <span class="text-muted"> / ${p.estoqueMinimo||0}</span>
@@ -279,13 +294,13 @@
                   </div>
                 </td>
                 <td><span class="badge ${critico?'badge-danger':'badge-success'}">${critico?'Crítico':'Normal'}</span></td>
-                <td>
+                ${isAdmin ? `<td>
                   <div class="flex gap-1">
                     <button class="btn btn-sm btn-outline" onclick="editarProduto('${p.id}')" title="Editar">✏️</button>
                     <button class="btn btn-sm btn-outline" onclick="abrirAjuste('${p.id}')" title="Ajustar estoque">📋</button>
-                    <button class="btn btn-sm btn-danger"  onclick="excluirProduto('${p.id}',\`${p.nome.replace(/`/g,'\\`')}\`)" title="Excluir">🗑️</button>
+                    <button class="btn btn-sm btn-danger"  onclick="excluirProduto('${p.id}')" title="Excluir">🗑️</button>
                   </div>
-                </td>
+                </td>` : ''}
               </tr>`;
             }).join('')}
           </tbody>
@@ -317,7 +332,7 @@
     document.getElementById('precoCusto').value           = p && p.precoCusto != null ? p.precoCusto : '';
     document.getElementById('precoVenda').value           = p && p.precoVenda != null ? p.precoVenda : '';
     document.getElementById('quantidade').value           = p && p.quantidade != null ? p.quantidade : '';
-    document.getElementById('estoqueMinimo').value        = p && p.estoqueMinimo != null ? p.estoqueMinimo : 5;
+    document.getElementById('estoqueMinimo').value        = p && p.estoqueMinimo != null ? p.estoqueMinimo : 1;
     calcMargem();
     document.getElementById('modalBackdrop').style.display = 'flex';
     setTimeout(function() { document.getElementById('nome').focus(); }, 100);
@@ -580,7 +595,7 @@
             precoVenda:    venda,
             margemLucro:   custo > 0 ? ((venda - custo) / custo * 100) : 0,
             quantidade:    Math.round(nv.item.qtd),
-            estoqueMinimo: 5,
+            estoqueMinimo: 1,
             criadoEm:      firebase.firestore.FieldValue.serverTimestamp(),
             atualizadoEm:  firebase.firestore.FieldValue.serverTimestamp()
           });

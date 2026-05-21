@@ -154,10 +154,17 @@
   var descontoValor   = 0;
   var parcelas        = 1;
   var troco           = 0;
+  var isAdmin         = false;
 
   (async function() {
     var auth = await requireAuth('vendas');
+    isAdmin = auth.perfil.perfil === 'admin';
     injectNav('vendas', auth.perfil.perfil);
+    if (!isAdmin) {
+      // Vendedor não vê custo nem margem de lucro
+      document.getElementById('tCusto').closest('.totais-row').style.display = 'none';
+      document.getElementById('tLucro').closest('.totais-row').style.display = 'none';
+    }
     iniciarListeners();
     verificarCaixaAberto();
   })();
@@ -272,7 +279,7 @@
       return `<div class="cart-item">
         <div class="cart-item-info">
           <div class="cart-item-name">${escapeHtml(item.nome)}</div>
-          <div class="cart-item-price">${fmtMoney(item.precoVenda)} × ${item.quantidade} = <strong>${fmtMoney(sub)}</strong> <span class="text-muted">| lucro: ${fmtMoney(sub-cost)}</span></div>
+          <div class="cart-item-price">${fmtMoney(item.precoVenda)} × ${item.quantidade} = <strong>${fmtMoney(sub)}</strong>${isAdmin ? ` <span class="text-muted">| lucro: ${fmtMoney(sub-cost)}</span>` : ''}</div>
         </div>
         <div class="qty-control">
           <button class="qty-btn" onmousedown="alterarQtd('${item.produtoId}',-1)">−</button>
@@ -290,7 +297,7 @@
     document.getElementById('tLucro').textContent = fmtMoney(lucroSemDesconto);
     var temDesconto = descontoValor > 0;
     document.getElementById('tDescontoRow').style.display  = temDesconto ? 'flex' : 'none';
-    document.getElementById('tLucroPercRow').style.display = temDesconto ? 'flex' : 'none';
+    document.getElementById('tLucroPercRow').style.display = (isAdmin && temDesconto) ? 'flex' : 'none';
     document.getElementById('tDesconto').textContent   = '− ' + fmtMoney(descontoValor);
     document.getElementById('tLucroPerda').textContent = fmtMoney(descontoValor) + ' (' + percLucroPerda.toFixed(1) + '% do lucro)';
     document.getElementById('tTotal').textContent = fmtMoney(totalFinal);
