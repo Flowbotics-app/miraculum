@@ -537,14 +537,15 @@
     var janela = window.open('', '_blank', 'width=400,height=600');
     janela.document.write(
       '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibo</title><style>' +
-      'body{margin:0;padding:20px;font-family:"Courier New",monospace;font-size:0.82rem;background:white;color:#000}' +
-      'hr{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
-      '.receipt-header{text-align:center;margin-bottom:14px}' +
-      '.receipt-store-name{font-size:1.15rem;font-weight:700;letter-spacing:2px}' +
-      '.receipt-line{display:flex;justify-content:space-between;padding:1px 0}' +
-      '.receipt-total{font-weight:700;font-size:1rem;padding:4px 0}' +
-      '.receipt-footer{text-align:center;font-size:0.75rem;color:#888;margin-top:10px}' +
-      '.receipt-divider{border:none;border-top:1px dashed #ccc;margin:8px 0}' +
+      '@page{margin:0;size:80mm auto}' +
+      'body{margin:0;padding:4mm;font-family:"Courier New",monospace;font-size:11pt;width:72mm;color:#000;background:white}' +
+      'hr{border:none;border-top:1px dashed #000;margin:4px 0}' +
+      '.receipt-header{text-align:center;margin-bottom:8px}' +
+      '.receipt-store-name{font-size:14pt;font-weight:700;letter-spacing:2px}' +
+      '.receipt-line{display:flex;justify-content:space-between;padding:1px 0;font-size:10pt}' +
+      '.receipt-total{font-weight:700;font-size:13pt;padding:4px 0}' +
+      '.receipt-footer{text-align:center;font-size:8pt;color:#555;margin-top:8px}' +
+      '.receipt-divider{border:none;border-top:1px dashed #000;margin:6px 0}' +
       '</style></head><body>' + conteudo + '</body></html>'
     );
     janela.document.close();
