@@ -138,7 +138,7 @@
       if (fim)    query = query.where('criadoEm', '<=', firebase.firestore.Timestamp.fromDate(new Date(fim   + 'T23:59:59')));
       if (status) query = query.where('status', '==', status);
 
-      var snap   = await query.limit(200).get();
+      var snap   = await query.get();
       var vendas = snap.docs.map(function(d) {
         var v = { id: d.id, ...d.data() };
         vendasCache[d.id] = v;
